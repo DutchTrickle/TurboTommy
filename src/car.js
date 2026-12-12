@@ -283,6 +283,41 @@ export function buildCar(look) {
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.05;
   car.add(sh);
 
-  car.userData = { wheels, body, radius: d.wheel, flame };
+  // ---- straaljager-onderdelen (alleen zichtbaar met de straaljager-upgrade) ----
+  const jet = new THREE.Group();
+  const jetMetal = mat('metal', { color: 0xb8c0cc, roughness: 0.3, metalness: 0.85 });
+  const jetAccent = mat('paint', { color: c2 });
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0.9); wingShape.lineTo(2.3, -0.7); wingShape.lineTo(2.3, -1.15); wingShape.lineTo(0, -1.0); wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
+  wingGeo.rotateX(Math.PI / 2); // plat leggen: shape-x = opzij, shape-y = lengte
+  for (const sgn of [1, -1]) {
+    const w = new THREE.Mesh(wingGeo, jetAccent);
+    w.scale.set(sgn, 1, 1); w.position.set(sgn * (0.5 + d.pod * 0.8), 0.62, -0.2);
+    w.castShadow = quality !== 'snel';
+    jet.add(w);
+    // raketten onder de vleugel
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 10), jetMetal);
+    pod.rotation.x = Math.PI / 2; pod.position.set(sgn * (1.6 + d.pod * 0.8), 0.5, -0.1);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 10), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+    tip.rotation.x = Math.PI / 2; tip.position.set(sgn * (1.6 + d.pod * 0.8), 0.5, 0.6);
+    jet.add(pod, tip);
+    // staartvin
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.9), jetAccent);
+    fin.position.set(sgn * 0.55, 1.45, -1.95 * d.len + 0.1); fin.rotation.x = 0.45; fin.rotation.z = sgn * -0.25;
+    jet.add(fin);
+  }
+  // straalmotor bovenop
+  const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 1.9, 20), jetMetal);
+  eng.rotation.x = Math.PI / 2; eng.position.set(0, 1.25, -1.1);
+  const intake = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.06, 8, 20), jetAccent);
+  intake.position.set(0, 1.25, -0.15);
+  const jetFlame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.6, 16, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.3, 0.3), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  jetFlame.rotation.x = -Math.PI / 2; jetFlame.position.set(0, 1.25, -3.3);
+  jet.add(eng, intake, jetFlame);
+  jet.visible = false;
+  body.add(jet);
+
+  car.userData = { wheels, body, radius: d.wheel, flame, jet, jetFlame };
   return car;
 }

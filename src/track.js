@@ -3,6 +3,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { mat, canvasTex, normalFromHeight, speckle, quality } from './gfx.js';
 
+// zachte ruis voor heuvels
+function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
+function vnoise(x, z) {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+const fbm = (x, z) => vnoise(x, z) * 0.55 + vnoise(x * 2.1, z * 2.1) * 0.28 + vnoise(x * 4.3, z * 4.3) * 0.17;
+
 // --- Circuit 1: Tommy's tekening ---
 const TOMMY = {
   id: 'tommy',
@@ -59,7 +69,44 @@ const ACHTBAAN = {
   stands: [[0.985, 1, 70], [0.985, -1, 70], [0.25, 1, 50], [0.36, -1, 50], [0.75, 1, 50]],
 };
 
-export const TRACKS = [TOMMY, ACHTBAAN];
+// --- Circuit 3: Vulkaaneiland. Rondje over het strand, in haarspeldbochten de vulkaan op,
+// langs de rokende krater en dan steil naar beneden terug naar zee ---
+export function volcanoH(x, z) {
+  const r = Math.hypot(x, z);
+  let h = 64 * Math.pow(Math.max(0, 1 - r / 530), 1.25);
+  h += 120 * (1 - THREE.MathUtils.smoothstep(r, 38, 128)); // de vulkaankegel zelf (binnen de kraterweg)
+  if (r < 40) h -= 30 * (1 - r / 40) ** 2; // krater
+  h += 5 * fbm(x * 0.01 + 3, z * 0.01) * (1 - THREE.MathUtils.smoothstep(r, 420, 520));
+  if (r > 500) h = Math.min(h, 1.2 - (r - 500) * 0.06); // strand loopt de zee in
+  return Math.max(h, -9);
+}
+function eilandPoints() {
+  // [straal, hoek in graden]
+  const pol = [];
+  for (let a = 290; a <= 480; a += 12) pol.push([430 + 14 * Math.sin(a * Math.PI / 60), a]);
+  // haarspeldbochten de vulkaan op (heen en weer langs de helling), dan de kraterrand, dan steil naar beneden
+  pol.push([402, 126], [388, 136], [384, 148], [374, 157], [348, 160], [324, 151], [320, 137], [316, 124], [302, 114], [278, 114],
+    [262, 123], [258, 137], [250, 152], [232, 166], [205, 180], [180, 195], [160, 212], [150, 232], [148, 252], [152, 270],
+    [195, 276], [262, 270], [330, 263], [392, 257], [424, 262], [432, 275]);
+  return pol.map(([r, a]) => {
+    const t = a * Math.PI / 180, x = r * Math.cos(t), z = r * Math.sin(t);
+    return [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.max(1.5, Math.round(volcanoH(x, z) * 10) / 10)];
+  });
+}
+const EILAND = {
+  id: 'eiland',
+  name: 'Vulkaaneiland',
+  sub: 'Strand, haarspeldbochten en een vulkaan',
+  theme: 'eiland',
+  width: 22,
+  laps: 2,
+  get points() { return eilandPoints(); },
+  boosts: [0.03, 0.1, 0.18, 0.27, 0.36, 0.78, 0.84, 0.9, 0.96],
+  rings: [0.22, 0.86],
+  stands: [[0.985, 1, 70], [0.985, -1, 70], [0.3, -1, 50]],
+};
+
+export const TRACKS = [TOMMY, ACHTBAAN, EILAND];
 export const TRACK = TOMMY;
 
 const STEP = 2; // afstand tussen samples (m)
@@ -128,18 +175,24 @@ export function buildTrack(def = TRACK) {
 // Afstand tot de dichtstbijzijnde weg, op een grof raster (voor bomen, heuvels, tribunes)
 function buildDistanceField(tr) {
   const { bounds: b, n, px, pz } = tr;
-  const M = 700, cell = 10;
+  const M = 700, cell = tr.def.theme === 'eiland' ? 6 : 10;
   const x0 = b.minX - M, z0 = b.minZ - M;
   const W = Math.ceil((b.maxX - b.minX + 2 * M) / cell) + 1, H = Math.ceil((b.maxZ - b.minZ + 2 * M) / cell) + 1;
-  const f = new Float32Array(W * H);
-  const sx = [], sz = [];
-  for (let i = 0; i < n; i += 3) { sx.push(px[i]); sz.push(pz[i]); }
+  const f = new Float32Array(W * H), fy = new Float32Array(W * H);
+  const sx = [], sz = [], sy = [];
+  for (let i = 0; i < n; i += 3) { sx.push(px[i]); sz.push(pz[i]); sy.push(tr.py[i]); }
   for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) {
     const x = x0 + gx * cell, z = z0 + gz * cell;
-    let best = Infinity;
-    for (let k = 0; k < sx.length; k++) { const d = (sx[k] - x) ** 2 + (sz[k] - z) ** 2; if (d < best) best = d; }
-    f[gz * W + gx] = Math.sqrt(best);
+    let best = Infinity, bk = 0;
+    for (let k = 0; k < sx.length; k++) { const d = (sx[k] - x) ** 2 + (sz[k] - z) ** 2; if (d < best) { best = d; bk = k; } }
+    f[gz * W + gx] = Math.sqrt(best); fy[gz * W + gx] = sy[bk];
   }
+  tr.roadY = (x, z) => {
+    const fx = Math.max(0, Math.min(W - 1.001, (x - x0) / cell)), fz = Math.max(0, Math.min(H - 1.001, (z - z0) / cell));
+    const ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
+    const a = fy[iz * W + ix], bb = fy[iz * W + ix + 1], c = fy[(iz + 1) * W + ix], d = fy[(iz + 1) * W + ix + 1];
+    return (a * (1 - ax) + bb * ax) * (1 - az) + (c * (1 - ax) + d * ax) * az;
+  };
   tr.dist = (x, z) => {
     const fx = Math.max(0, Math.min(W - 1.001, (x - x0) / cell)), fz = Math.max(0, Math.min(H - 1.001, (z - z0) / cell));
     const ix = Math.floor(fx), iz = Math.floor(fz), ax = fx - ix, az = fz - iz;
@@ -147,16 +200,6 @@ function buildDistanceField(tr) {
     return (a * (1 - ax) + bb * ax) * (1 - az) + (c * (1 - ax) + d * ax) * az;
   };
 }
-
-// zachte ruis voor heuvels
-function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
-function vnoise(x, z) {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-  const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
-  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
-}
-const fbm = (x, z) => vnoise(x, z) * 0.55 + vnoise(x * 2.1, z * 2.1) * 0.28 + vnoise(x * 4.3, z * 4.3) * 0.17;
 
 function mergeGeos(list, normals = true) {
   const parts = list.map(x => (x.index ? x.toNonIndexed() : x));
@@ -231,22 +274,37 @@ export function buildTrackMesh(tr) {
 
   // ---- heuvels en gras ----
   const b = tr.bounds;
-  const terrainH = (x, z) => {
-    const d = tr.dist(x, z);
-    const ramp = THREE.MathUtils.smoothstep(d, halfW + 70, 520);
-    return ramp * (25 + 110 * fbm(x * 0.004, z * 0.004)) + THREE.MathUtils.smoothstep(d, halfW + 30, 200) * 3 * fbm(x * 0.03, z * 0.03);
-  };
+  const island = tr.def.theme === 'eiland';
+  const terrainH = island
+    ? (x, z) => { // vulkaan; vlak bij de weg sluit het terrein aan op de weg
+      const d = tr.dist(x, z), base = volcanoH(x, z);
+      const k = THREE.MathUtils.smoothstep(d, halfW + 3, halfW + 28);
+      return (tr.roadY(x, z) - 0.6) * (1 - k) + base * k;
+    }
+    : (x, z) => {
+      const d = tr.dist(x, z);
+      const ramp = THREE.MathUtils.smoothstep(d, halfW + 70, 520);
+      return ramp * (25 + 110 * fbm(x * 0.004, z * 0.004)) + THREE.MathUtils.smoothstep(d, halfW + 30, 200) * 3 * fbm(x * 0.03, z * 0.03);
+    };
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 1700;
   const segs = hi ? 180 : 90;
   const tg = new THREE.PlaneGeometry(size, size, segs, segs);
   tg.rotateX(-Math.PI / 2);
   const tp = tg.attributes.position, tcol = [];
   const cLow = new THREE.Color(0x5aa83f), cMid = new THREE.Color(0x3f8a34), cHigh = new THREE.Color(0x7c8f5a);
+  const cSand = new THREE.Color(0xe3cf9a), cWet = new THREE.Color(0xb59b68), cRock = new THREE.Color(0x7a6656), cAsh = new THREE.Color(0x55493f);
   for (let i = 0; i < tp.count; i++) {
     const x = tp.getX(i) + b.cx, z = tp.getZ(i) + b.cz;
     const h = terrainH(x, z);
     tp.setX(i, x); tp.setZ(i, z); tp.setY(i, h - 0.05);
-    const c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02)).lerp(cHigh, Math.min(1, h / 120));
+    let c;
+    if (island) {
+      const r = Math.hypot(x, z);
+      c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02));
+      c.lerp(cRock, THREE.MathUtils.smoothstep(h, 40, 56) * 0.95).lerp(cAsh, THREE.MathUtils.smoothstep(h, 70, 120) * (0.6 + 0.4 * fbm(x * 0.05, z * 0.05)));
+      if (r < 130) c.lerp(new THREE.Color(0x8a3a1a), Math.max(0, fbm(Math.atan2(z, x) * 8, r * 0.02) - 0.62) * 2.5 * (1 - r / 130)); // oude lavastromen
+      c.lerp(cSand, THREE.MathUtils.smoothstep(r, 455, 485)).lerp(cWet, THREE.MathUtils.smoothstep(r, 505, 530));
+    } else c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02)).lerp(cHigh, Math.min(1, h / 120));
     tcol.push(c.r, c.g, c.b);
   }
   tg.setAttribute('color', new THREE.Float32BufferAttribute(tcol, 3));
@@ -284,8 +342,8 @@ export function buildTrackMesh(tr) {
 
   // brug en talud
   const concrete = mat('std', { color: 0xb8b4ac, roughness: 0.95, side: THREE.DoubleSide });
-  const elevated = i => py[i] > 0.3;
-  const high = i => py[i] > 6;
+  const elevated = i => !island && py[i] > 0.3;
+  const high = i => !island && py[i] > 6;
   const W2 = halfW + 2.6;
   g.add(shadows(new THREE.Mesh(strip(W2, -W2, -1.2, null, 0, high, true), concrete))); // onderkant brugdek
   for (const s of [1, -1]) {
@@ -303,7 +361,7 @@ export function buildTrackMesh(tr) {
     return false;
   };
   for (let i = 0; i < n; i += 10) {
-    if (py[i] <= 3) continue;
+    if (island || py[i] <= 3) continue;
     for (const s of [1, -1]) {
       const x = px[i] + nx(i) * s * (halfW - 1), z = pz[i] + nz(i) * s * (halfW - 1);
       if (onOtherRoad(x, z, i)) continue;
@@ -322,23 +380,131 @@ export function buildTrackMesh(tr) {
   g.add(shadows(new THREE.Mesh(strip(W2, halfW + 1.6, 0.03, null), runMat), false));
   g.add(shadows(new THREE.Mesh(strip(-halfW - 1.6, -W2, 0.03, null), runMat), false));
 
-  // vangrails: reclameborden + metalen rail
-  const boardTex = canvasTex(512, 64, (c, w, h) => {
-    const cols = ['#e5262f', '#ffffff', '#1e6fff', '#ffd400', '#00b35c', '#ffffff'];
-    const sym = ['★', '◆', '●', '★', '◆', '●']; // symmetrisch: van beide kanten goed leesbaar
-    for (let i = 0; i < 6; i++) {
-      c.fillStyle = cols[i]; c.fillRect(i * w / 6, 0, w / 6, h);
-      c.fillStyle = cols[i] === '#ffffff' || cols[i] === '#ffd400' ? '#111' : '#fff';
-      c.font = 'bold 40px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(sym[i], i * w / 6 + w / 12, h / 2 + 2);
-    }
+  // ---- reclameborden: verzonnen merken (echte merken mogen we niet namaken) ----
+  const ADS = [
+    { name: 'TURBO COLA', sub: 'Bruist als een raket', bg: ['#d7141a', '#9e0b10'], fg: '#ffffff', logo: 'wave' },
+    { name: 'RAKET', sub: 'brandstof', bg: ['#ffd400', '#f4b400'], fg: '#111111', logo: 'flame' },
+    { name: 'BERGSE BANDEN', sub: 'Grip in elke bocht', bg: ['#1b1b1f', '#000000'], fg: '#ffd400', logo: 'tyre' },
+    { name: 'ZOEF AIR', sub: 'Vlieg met ons mee', bg: ['#3fa9f5', '#1565c0'], fg: '#ffffff', logo: 'plane' },
+    { name: 'KNAL CHIPS', sub: 'Extra krokant', bg: ['#2e9e3f', '#1b6e2a'], fg: '#fff35a', logo: 'star' },
+    { name: 'PIXEL', sub: 'phones', bg: ['#ffffff', '#e6e9ef'], fg: '#2242c8', logo: 'dot' },
+    { name: 'SNELLE SNACKS', sub: 'Lekker onderweg', bg: ['#ff7a00', '#e25b00'], fg: '#ffffff', logo: 'circle' },
+    { name: 'VROEM', sub: 'verzekeringen', bg: ['#0d2a5c', '#061a3d'], fg: '#ffffff', logo: 'shield' },
+    { name: 'IJSKOUD', sub: 'het lekkerste ijs', bg: ['#ff8fc8', '#ff5fae'], fg: '#ffffff', logo: 'circle' },
+    { name: 'TOMMY RACING', sub: 'team', bg: ['#111111', '#2a2a2a'], fg: '#ffffff', logo: 'check' },
+  ];
+  const CELL_W = 512, CELL_H = 64, COLS = 2, ROWS = 8;
+  const adTex = canvasTex(CELL_W * COLS, CELL_H * ROWS, (c) => {
+    ADS.forEach((ad, k) => {
+      const ox = (k % COLS) * CELL_W, oy = Math.floor(k / COLS) * CELL_H;
+      const gr = c.createLinearGradient(0, oy, 0, oy + CELL_H); gr.addColorStop(0, ad.bg[0]); gr.addColorStop(1, ad.bg[1]);
+      c.fillStyle = gr; c.fillRect(ox, oy, CELL_W, CELL_H);
+      c.fillStyle = 'rgba(255,255,255,0.15)'; c.fillRect(ox, oy, CELL_W, 6); // glans bovenrand
+      // logo
+      const lx = ox + 40, ly = oy + CELL_H / 2;
+      c.save(); c.fillStyle = ad.fg; c.strokeStyle = ad.fg; c.lineWidth = 5;
+      if (ad.logo === 'wave') { c.beginPath(); c.moveTo(lx - 26, ly + 6); c.bezierCurveTo(lx - 10, ly - 18, lx + 8, ly + 22, lx + 26, ly - 6); c.stroke(); }
+      if (ad.logo === 'flame') { c.beginPath(); c.moveTo(lx, ly - 22); c.quadraticCurveTo(lx + 22, ly, lx, ly + 22); c.quadraticCurveTo(lx - 22, ly, lx, ly - 22); c.fill(); }
+      if (ad.logo === 'tyre') { c.lineWidth = 9; c.beginPath(); c.arc(lx, ly, 18, 0, 7); c.stroke(); c.lineWidth = 3; c.beginPath(); c.arc(lx, ly, 7, 0, 7); c.stroke(); }
+      if (ad.logo === 'plane') { c.beginPath(); c.moveTo(lx - 26, ly + 2); c.lineTo(lx + 26, ly - 4); c.lineTo(lx + 26, ly + 2); c.lineTo(lx - 26, ly + 6); c.fill(); c.beginPath(); c.moveTo(lx - 4, ly); c.lineTo(lx + 8, ly - 20); c.lineTo(lx + 14, ly - 20); c.lineTo(lx + 8, ly); c.fill(); }
+      if (ad.logo === 'star') { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 9 : 22; c.lineTo(lx + Math.cos(a) * rr, ly + Math.sin(a) * rr); } c.fill(); }
+      if (ad.logo === 'dot') { c.beginPath(); c.arc(lx, ly, 16, 0, 7); c.fill(); }
+      if (ad.logo === 'circle') { c.beginPath(); c.arc(lx, ly, 20, 0, 7); c.fill(); c.fillStyle = ad.bg[0]; c.beginPath(); c.arc(lx, ly, 10, 0, 7); c.fill(); }
+      if (ad.logo === 'shield') { c.beginPath(); c.moveTo(lx - 18, ly - 20); c.lineTo(lx + 18, ly - 20); c.lineTo(lx + 18, ly); c.quadraticCurveTo(lx, ly + 24, lx - 18, ly); c.closePath(); c.fill(); }
+      if (ad.logo === 'check') { for (let yy = 0; yy < 4; yy++) for (let xx = 0; xx < 4; xx++) if ((xx + yy) % 2) c.fillRect(lx - 20 + xx * 10, ly - 20 + yy * 10, 10, 10); }
+      c.restore();
+      c.fillStyle = ad.fg; c.textBaseline = 'middle'; c.textAlign = 'left';
+      c.font = 'italic 900 40px system-ui, Arial, sans-serif';
+      c.fillText(ad.name, ox + 82, ly + 1);
+      const wName = c.measureText(ad.name).width;
+      c.font = '600 22px system-ui, Arial, sans-serif'; c.globalAlpha = 0.85;
+      c.fillText(ad.sub, ox + 82 + wName + 14, ly + 3); c.globalAlpha = 1;
+    });
   });
-  boardTex.wrapT = THREE.ClampToEdgeWrapping;
-  const boardMat = mat('std', { map: boardTex, side: THREE.DoubleSide, roughness: 0.5 });
+  adTex.wrapS = adTex.wrapT = THREE.ClampToEdgeWrapping;
+  // borden van ~8 m, elk met een eigen reclame; aan de ene kant de tekst omdraaien zodat hij vanaf de weg leesbaar is
+  function adBoards(off, flipU) {
+    const pos = [], uv = [], idx = [];
+    const per = Math.max(2, Math.round(8 / tr.step));
+    let v = 0;
+    for (let k0 = 0; k0 < n; k0 += per) {
+      const ad = Math.floor(hash(k0 * 0.37, off) * ADS.length);
+      const u0 = (ad % COLS) / COLS, v0 = 1 - (Math.floor(ad / COLS) + 1) / ROWS, du = 1 / COLS, dv = 1 / ROWS;
+      for (let j = 0; j <= per; j++) {
+        const i = (k0 + j) % n, f = j / per;
+        const x = px[i] + nx(i) * off, z = pz[i] + nz(i) * off;
+        pos.push(x, py[i] + 0.05, z, x, py[i] + 1.0, z);
+        const uu = u0 + (flipU ? 1 - f : f) * du;
+        uv.push(uu, v0 + 0.004, uu, v0 + dv - 0.004);
+        if (j > 0) { const o = v - 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
+        v += 2;
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  const boardMat = mat('std', { map: adTex, side: THREE.DoubleSide, roughness: 0.45 });
   const railMat = mat('metal', { color: 0xd8dde5, roughness: 0.35, metalness: 0.8, side: THREE.DoubleSide });
   for (const s of [1, -1]) {
-    g.add(shadows(new THREE.Mesh(wallGeo(s * W2, i => py[i], i => py[i] + 1.0, tr.step / 50), boardMat)));
+    g.add(shadows(new THREE.Mesh(adBoards(s * W2, s > 0), boardMat)));
     g.add(shadows(new THREE.Mesh(wallGeo(s * (W2 + 0.05), i => py[i] + 1.0, i => py[i] + 1.3, 0), railMat)));
+  }
+  // vanghek boven de vangrail (gaas met doorkijk)
+  if (hi) {
+    const fenceTex = canvasTex(128, 128, (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.strokeStyle = 'rgba(200,205,210,0.95)'; c.lineWidth = 3;
+      for (let k = -h; k < w + h; k += 16) { c.beginPath(); c.moveTo(k, 0); c.lineTo(k + h, h); c.stroke(); c.beginPath(); c.moveTo(k, h); c.lineTo(k + h, 0); c.stroke(); }
+    });
+    fenceTex.repeat.set(1, 1);
+    const fenceMat = mat('metal', { map: fenceTex, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
+    fenceMat.transparent = false; fenceMat.alphaTest = 0.5;
+    for (const s of [1, -1]) {
+      const fg = wallGeo(s * (W2 + 0.4), i => py[i] + 1.3, i => py[i] + 4.2, tr.step / 3);
+      const uvs = fg.attributes.uv; for (let i = 0; i < uvs.count; i++) uvs.setY(i, uvs.getY(i) * 2.9 / 2.2);
+      g.add(new THREE.Mesh(fg, fenceMat));
+    }
+    // palen van het hek
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.0, 6); postGeo.translate(0, 1.5, 0);
+    const postsIdx = [];
+    for (let i = 0; i < n; i += 4) postsIdx.push(i);
+    const posts = new THREE.InstancedMesh(postGeo, railMat, postsIdx.length * 2);
+    const m4p = new THREE.Matrix4();
+    postsIdx.forEach((i, k) => {
+      for (const [j, sgn] of [[0, 1], [1, -1]]) { m4p.makeTranslation(px[i] + nx(i) * sgn * (W2 + 0.4), py[i] + 1.25, pz[i] + nz(i) * sgn * (W2 + 0.4)); posts.setMatrixAt(k * 2 + j, m4p); }
+    });
+    g.add(posts);
+  }
+  // bandenstapels (rood-wit) aan de buitenkant van scherpe bochten
+  {
+    const tyreTex = canvasTex(64, 64, (c, w, h) => {
+      for (let y = 0; y < 4; y++) { c.fillStyle = '#141414'; c.fillRect(0, y * 16, w, 16); c.fillStyle = '#2a2a2a'; c.fillRect(0, y * 16 + 6, w, 3); }
+      c.fillStyle = '#ffffff'; c.fillRect(0, 16, w, 16);
+      c.fillStyle = '#d7141a'; c.fillRect(0, 48, w, 16);
+    });
+    const tyreGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 12, 1); tyreGeo.translate(0, 0.55, 0);
+    const spots = [];
+    for (let i = 0; i < n; i += 1) {
+      const j = (i + 8) % n;
+      const turn = Math.atan2(Math.sin(Math.atan2(tr.tx[j], tr.tz[j]) - Math.atan2(tr.tx[i], tr.tz[i])), Math.cos(Math.atan2(tr.tx[j], tr.tz[j]) - Math.atan2(tr.tx[i], tr.tz[i])));
+      if (Math.abs(turn) < 0.35) continue; // alleen in scherpe bochten
+      const out = turn > 0 ? 1 : -1; // buitenkant van de bocht
+      spots.push([i, out]);
+    }
+    const tyres = new THREE.InstancedMesh(tyreGeo, mat('std', { map: tyreTex, roughness: 0.9 }), spots.length * 2);
+    const m4t = new THREE.Matrix4();
+    let cnt = 0;
+    for (const [i, out] of spots) for (const dd of [0.45, 1.3]) {
+      const o = out * (W2 - dd);
+      m4t.makeTranslation(px[i] + nx(i) * o, py[i], pz[i] + nz(i) * o);
+      tyres.setMatrixAt(cnt++, m4t);
+    }
+    tyres.count = cnt;
+    shadows(tyres, false, true);
+    g.add(tyres);
   }
 
   // ---- start/finish ----
@@ -425,12 +591,12 @@ export function buildTrackMesh(tr) {
   for (const [f, side0, len] of tr.def.stands) {
     const s0 = f * tr.length;
     const p = tr.at(s0, 0);
-    if (p.y > 2.5) continue;
+    if (!island && p.y > 2.5) continue;
     const base = halfW + 7;
     let side = side0;
     const ok = sd => [-0.5, -0.25, 0, 0.25, 0.5].every(t => {
       const q = tr.at(s0 + t * len, sd * (base + steps * rowD)), q2 = tr.at(s0 + t * len, sd * base);
-      return tr.dist(q.x, q.z) > halfW + 8 && tr.dist(q2.x, q2.z) > halfW + 2 && q.y < 2.5;
+      return tr.dist(q.x, q.z) > halfW + 8 && tr.dist(q2.x, q2.z) > halfW + 2 && (island || q.y < 2.5);
     });
     if (!ok(side)) side = -side;
     if (!ok(side)) continue;
@@ -459,7 +625,7 @@ export function buildTrackMesh(tr) {
       post.position.set(x, (rowH * steps + 5) / 2, base + 0.3);
       grp.add(shadows(post));
     }
-    grp.position.set(p.x, 0, p.z);
+    grp.position.set(p.x, island ? p.y - 0.1 : 0, p.z);
     grp.rotation.y = Math.atan2(p.tx, p.tz) + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
     grp.updateMatrixWorld();
     g.add(grp);
@@ -548,9 +714,12 @@ export function buildTrackMesh(tr) {
     }
   }
 
-  // ---- bomen: kruinen van meerdere bollen ----
   let rs = 11;
   const rand = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
+  const qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), m4b = new THREE.Matrix4();
+  const extra = { update: null };
+  if (!island) {
+  // ---- bomen: kruinen van meerdere bollen ----
   const trees = [];
   const maxTrees = quality === 'super' ? 600 : quality === 'mooi' ? 400 : 220;
   for (let tries = 0; tries < 15000 && trees.length < maxTrees; tries++) {
@@ -570,7 +739,6 @@ export function buildTrackMesh(tr) {
   const trunkGeo = new THREE.CylinderGeometry(0.3, 0.5, 5, 10); trunkGeo.translate(0, 2.5, 0);
   const crowns = new THREE.InstancedMesh(crownGeo, mat('std', { roughness: 0.9 }), trees.length);
   const trunks = new THREE.InstancedMesh(trunkGeo, mat('std', { color: 0x6b4226, roughness: 1 }), trees.length);
-  const qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), m4b = new THREE.Matrix4();
   const greens = [0x2e7d32, 0x3f9142, 0x256b2c, 0x5aa846, 0x4b8f3a, 0x6aa84f];
   trees.forEach(([x, y, z, s], i) => {
     qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
@@ -581,7 +749,101 @@ export function buildTrackMesh(tr) {
   // bomen staan ver van de weg: geen schaduw nodig (scheelt veel rekenwerk)
   g.add(crowns, trunks);
 
-  return { group: g, boosts, rings, crowdTime, crowdExcite, startLights, stands: standParts.length, people: crowd.length, trees: trees.length };
+  } else {
+    // ---- zee ----
+    const waterNorm = hi ? normalFromHeight(256, 256, (c, w, h) => {
+      c.fillStyle = '#808080'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(Math.random() * w, Math.random() * h, 6 + Math.random() * 14, 2 + Math.random() * 4, 0, 0, 7); c.fill(); }
+    }, 2.5) : null;
+    if (waterNorm) waterNorm.repeat.set(160, 160);
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.6, size * 1.6), mat('metal', { color: 0x1a6e8e, roughness: 0.08, metalness: 0.25, normalMap: waterNorm, normalScale: 0.6 }));
+    sea.rotation.x = -Math.PI / 2; sea.position.set(b.cx, 0.0, b.cz);
+    shadows(sea, false, true);
+    g.add(sea);
+    // ondiep, lichter water vlak bij het strand
+    const shallow = new THREE.Mesh(new THREE.RingGeometry(470, 620, 96), new THREE.MeshBasicMaterial({ color: 0x5fd3d0, transparent: true, opacity: 0.35, depthWrite: false }));
+    shallow.rotation.x = -Math.PI / 2; shallow.position.y = 0.05;
+    g.add(shallow);
+    // ---- palmbomen ----
+    const palms = [];
+    for (let tries = 0; tries < 12000 && palms.length < (quality === 'snel' ? 140 : 300); tries++) {
+      const ang = rand() * Math.PI * 2, r = 120 + rand() * 400;
+      const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+      if (tr.dist(x, z) < halfW + 12) continue;
+      const h = terrainH(x, z);
+      if (h < 0.8 || h > 34) continue;
+      if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 55 ** 2)) continue;
+      palms.push([x, h, z, 0.8 + rand() * 0.5, rand() * 6.28, 0.15 + rand() * 0.25]);
+    }
+    // stam: gebogen buis van segmenten
+    const trunkPts = [];
+    for (let k = 0; k <= 8; k++) { const t = k / 8; trunkPts.push(new THREE.Vector3(t * t * 2.2, t * 9, 0)); }
+    const trunkGeo2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 10, 0.28, 7, false);
+    // bladeren: 7 hangende bladen van kleine strookjes
+    const leafParts = [];
+    for (let k = 0; k < 7; k++) {
+      const lg = new THREE.PlaneGeometry(4.2, 0.9, 6, 1);
+      const lp = lg.attributes.position;
+      for (let i = 0; i < lp.count; i++) { const x = lp.getX(i) + 2.1; lp.setX(i, x); lp.setY(i, lp.getY(i) * (1 - x / 4.6)); lp.setZ(i, -0.12 * x * x); }
+      lg.rotateX(-Math.PI / 2); lg.rotateZ(-0.25); lg.rotateY(k * Math.PI * 2 / 7 + 0.3);
+      lg.translate(2.2, 9, 0);
+      leafParts.push(lg);
+    }
+    const leafGeo = mergeGeos(leafParts);
+    const trunkM = new THREE.InstancedMesh(trunkGeo2, mat('std', { color: 0x8a6a45, roughness: 1 }), palms.length);
+    const leafM = new THREE.InstancedMesh(leafGeo, mat('std', { color: 0x3c9a3a, roughness: 0.8, side: THREE.DoubleSide }), palms.length);
+    palms.forEach(([x, y, z, sc, rot], i) => {
+      qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
+      m4b.compose(pv.set(x, y - 0.2, z), qq, sv.set(sc, sc, sc));
+      trunkM.setMatrixAt(i, m4b); leafM.setMatrixAt(i, m4b);
+      leafM.setColorAt(i, new THREE.Color().setHSL(0.27 + rand() * 0.06, 0.55, 0.32 + rand() * 0.1));
+    });
+    g.add(trunkM, leafM);
+    // ---- rotsblokken op de helling ----
+    const rocks = [];
+    for (let tries = 0; tries < 4000 && rocks.length < 160; tries++) {
+      const ang = rand() * Math.PI * 2, r = 60 + rand() * 380;
+      const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
+      if (tr.dist(x, z) < halfW + 8) continue;
+      rocks.push([x, terrainH(x, z), z, 1 + rand() * 3.5]);
+    }
+    const rockM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat('std', { color: 0x5b5048, roughness: 1, flatShading: true }), rocks.length);
+    rocks.forEach(([x, y, z, sc], i) => {
+      qq.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
+      m4b.compose(pv.set(x, y, z), qq, sv.set(sc, sc * 0.7, sc));
+      rockM.setMatrixAt(i, m4b);
+    });
+    shadows(rockM, false, true);
+    g.add(rockM);
+    // ---- krater: gloeiende lava en rook ----
+    const lava = new THREE.Mesh(new THREE.CircleGeometry(38, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.9, 0.15) }));
+    lava.rotation.x = -Math.PI / 2; lava.position.set(0, volcanoH(0, 0) + 3, 0);
+    g.add(lava);
+    const smokeCv = document.createElement('canvas'); smokeCv.width = smokeCv.height = 64;
+    const sg = smokeCv.getContext('2d'), sgr = sg.createRadialGradient(32, 32, 4, 32, 32, 30);
+    sgr.addColorStop(0, 'rgba(255,255,255,0.8)'); sgr.addColorStop(1, 'rgba(255,255,255,0)');
+    sg.fillStyle = sgr; sg.fillRect(0, 0, 64, 64);
+    const smokeT = new THREE.CanvasTexture(smokeCv);
+    const puffs = [];
+    for (let k = 0; k < 26; k++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeT, transparent: true, depthWrite: false, color: 0x8a8580, opacity: 0.6 }));
+      g.add(sp);
+      puffs.push({ sp, t: k / 26 });
+    }
+    const top = volcanoH(0, 0) + 4;
+    extra.update = dt => {
+      for (const p of puffs) {
+        p.t = (p.t + dt * 0.035) % 1;
+        const t = p.t;
+        p.sp.position.set(Math.sin(t * 9 + p.t) * 10 + t * 70, top + t * 220, Math.cos(t * 7) * 10 + t * 25);
+        p.sp.scale.setScalar(25 + t * 110);
+        p.sp.material.opacity = Math.min(1, t * 6) * (1 - t) * 0.7;
+      }
+      lava.material.color.setRGB(3.0 + Math.sin(performance.now() / 300) * 0.4, 0.9, 0.15);
+    };
+  }
+
+  return { group: g, boosts, rings, crowdTime, crowdExcite, startLights, stands: standParts.length, people: crowd.length, update: extra.update };
 }
 
 // Kleine plattegrond van een circuit (voor het kiesscherm)

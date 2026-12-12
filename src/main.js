@@ -4,7 +4,7 @@ import * as gfx from './gfx.js';
 import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js';
 
-export const VERSION = '0.5';
+export const VERSION = '0.6';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -82,7 +82,7 @@ function refreshGarageCar() {
 }
 
 // ---------- invoer ----------
-const input = { left: false, right: false };
+const input = { left: false, right: false, fire: false };
 const touches = new Map();
 function updateTouch() {
   input.left = input.right = false;
@@ -97,6 +97,9 @@ hud.addEventListener('pointerdown', e => {
   updateTouch();
 });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) hud.addEventListener(ev, e => { touches.delete(e.pointerId); updateTouch(); });
+const btnFire = $('btnFire');
+btnFire.addEventListener('pointerdown', e => { e.preventDefault(); input.fire = true; });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btnFire.addEventListener(ev, () => { input.fire = false; });
 const keys = {};
 window.addEventListener('keydown', e => { keys[e.key] = true; if (e.key === 'Escape' || e.key === 'p') togglePause(); });
 window.addEventListener('keyup', e => { keys[e.key] = false; });
@@ -165,7 +168,11 @@ function updateSmoke(dt) {
 
 function startRace(id = trackId) {
   initAudio();
-  if (race) for (const c of race.cars) { scene.remove(c.mesh); disposeCar(c.mesh); }
+  if (race) {
+    for (const c of race.cars) { scene.remove(c.mesh); disposeCar(c.mesh); }
+    for (const it of race.items || []) scene.remove(it.mesh);
+    for (const r of race.rockets || []) scene.remove(r.mesh);
+  }
   if (!track || id !== trackId) buildWorld(id);
   store.set('track', trackId);
   const L = track.length;
@@ -187,7 +194,7 @@ function startRace(id = trackId) {
       x: p.x, z: p.z, y: p.y, slope: 0, h, vh: h, v: 0, steer: 0, hold: 0, drifting: false, driftT: 0, driftDir: 0,
       s: ((prog % L) + L) % L, lat, prog, hint: p.i,
       lane: lat, laneT: 2 + Math.random() * 3, kick: 0, hitT: 0, wreckT: 0,
-      boostT: 0, boostMul: 1, wallT: 0, finished: false, time: 0, ringCd: 0,
+      boostT: 0, boostMul: 1, wallT: 0, finished: false, time: 0, ringCd: 0, jetT: 0, fireCd: 0, spinT: 0,
     });
   });
   const player = cars.find(c => c.isPlayer);
@@ -202,6 +209,8 @@ function startRace(id = trackId) {
     c.paceT = 0; c.paceD = 0;
   }
   race = { paceTarget, cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
+  race.items = []; race.rockets = [];
+  for (let k = 0; k < 3; k++) { const it = { mesh: makeItemMesh(), active: false, respawnT: 0, s: 0, lat: 0 }; scene.add(it.mesh); race.items.push(it); placeItem(it); }
   $('result').hidden = true;
   setMode('race');
   camSnap = true;
@@ -248,6 +257,7 @@ function updatePlayer(c, dt, racing) {
   // stuurinput: +1 = links
   let target = 0;
   if (racing && !c.finished) target = (input.left || keys.ArrowLeft || keys.a ? 1 : 0) - (input.right || keys.ArrowRight || keys.d ? 1 : 0);
+  if (c.jetT > 0 && racing && (input.fire || keys[' '] || (window.TT?.autopilot && Math.random() < 0.05))) { const tg = pickTarget(c); if (input.fire || keys[' '] || (tg && tg.prog - c.prog < 120)) fireRocket(c); }
   const auto = c.finished || window.TT?.autopilot; // na de finish rijdt de computer
   if (auto && racing) {
     // computerbesturing (na de finish, en voor tests). TT.autopilot = 'knoppen' stuurt alleen met hele knopdrukken, zoals Tommy.
@@ -274,8 +284,11 @@ function updatePlayer(c, dt, racing) {
 
   let vt = racing ? MAX * (1 - 0.08 * Math.abs(c.steer) - (c.drifting ? 0.08 : 0)) : 0;
   if (c.boostT > 0) { c.boostT -= dt; vt = MAX * c.boostMul; }
+  if (c.jetT > 0) vt = Math.max(vt, MAX * 1.3);
+  vt *= 1 - Math.max(-0.2, Math.min(0.2, c.slope * 1.6)); // bergop langzamer, bergaf sneller
   if (c.wallT > 0) { c.wallT -= dt; vt *= 0.55; }
-  c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt * (c.boostT > 0 ? 3 : 1), vt - c.v));
+  if (c.spinT > 0) { c.spinT -= dt; vt = MAX * 0.3; target = 0; c.steer = 0; }
+  c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt * (c.boostT > 0 || c.jetT > 0 ? 3 : 1), vt - c.v));
 
   const turn = TURN * (c.drifting ? 1.3 : 1) * Math.min(1, c.v / 15);
   c.h += c.steer * turn * dt;
@@ -330,6 +343,144 @@ function advance(c, sNew) {
   c.s = sNew;
 }
 
+
+// ---------- straaljager-upgrade en raketten ----------
+const JET_TIME = 10;
+const itemGeo = new THREE.OctahedronGeometry(1.3, 0);
+const itemRingGeo = new THREE.TorusGeometry(1.9, 0.12, 8, 40);
+const jetIconTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#ffffff'; g.translate(64, 64);
+  g.beginPath(); // straaljager van boven
+  g.moveTo(0, -54); g.lineTo(8, -20); g.lineTo(52, 10); g.lineTo(52, 22); g.lineTo(8, 10); g.lineTo(6, 34); g.lineTo(20, 46); g.lineTo(20, 54);
+  g.lineTo(0, 48); g.lineTo(-20, 54); g.lineTo(-20, 46); g.lineTo(-6, 34); g.lineTo(-8, 10); g.lineTo(-52, 22); g.lineTo(-52, 10); g.lineTo(-8, -20); g.closePath(); g.fill();
+  return new THREE.CanvasTexture(cv);
+})();
+function makeItemMesh() {
+  const grp = new THREE.Group();
+  const crystal = new THREE.Mesh(itemGeo, new THREE.MeshStandardMaterial({ color: 0x3fd0ff, emissive: 0x1a8cff, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 }));
+  const ring = new THREE.Mesh(itemRingGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, 0.2) }));
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: jetIconTex, color: 0xffffff, depthTest: false }));
+  icon.scale.setScalar(1.6);
+  grp.add(crystal, ring, icon);
+  grp.userData = { crystal, ring };
+  return grp;
+}
+function placeItem(it, avoidS = null) {
+  // willekeurige plek op de baan, niet vlak bij de start en niet vlak bij de vorige plek
+  for (let k = 0; k < 20; k++) {
+    const s = track.length * (0.06 + Math.random() * 0.9);
+    if (avoidS !== null && Math.abs(s - avoidS) < 150) continue;
+    if (race && race.items.some(o => o !== it && o.active && Math.abs(o.s - s) < 120)) continue;
+    it.s = s; break;
+  }
+  it.lat = (Math.random() * 2 - 1) * (track.halfW - 4);
+  it.active = true; it.mesh.visible = true;
+}
+function updateItems(dt) {
+  const t = performance.now() / 1000;
+  for (const it of race.items) {
+    if (!it.active) {
+      it.respawnT -= dt;
+      if (it.respawnT <= 0) placeItem(it, it.s);
+      continue;
+    }
+    const p = track.at(it.s, it.lat);
+    it.mesh.position.set(p.x, p.y + 2.3 + Math.sin(t * 2.5 + it.s) * 0.35, p.z);
+    it.mesh.userData.crystal.rotation.y += dt * 2.2; it.mesh.userData.crystal.rotation.x += dt * 0.9;
+    it.mesh.userData.ring.rotation.x = Math.PI / 2 + Math.sin(t * 1.7) * 0.4; it.mesh.userData.ring.rotation.z += dt * 1.5;
+    for (const c of race.cars) {
+      if (c.wreckT > 0 || c.jetT > 0 || c.finished) continue;
+      let ds = Math.abs(c.s - it.s); ds = Math.min(ds, track.length - ds);
+      if (ds < 3.5 && Math.abs(c.lat - it.lat) < 3.2) {
+        it.active = false; it.mesh.visible = false; it.respawnT = 5 + Math.random() * 5;
+        giveJet(c);
+        break;
+      }
+    }
+  }
+}
+function giveJet(c) {
+  c.jetT = JET_TIME; c.fireCd = 0.6;
+  c.mesh.userData.jet.visible = true;
+  if (c.isPlayer) { flash('STRAALJAGER!'); sfx.turbo(); trackMesh.crowdExcite.value = 0.9; }
+}
+function pickTarget(c) {
+  let best = null, bd = 190;
+  for (const o of race.cars) {
+    if (o === c || o.wreckT > 0 || (o.spinT || 0) > 0 || Math.abs(o.y - c.y) > 6) continue;
+    const ahead = o.prog - c.prog;
+    if (ahead > 4 && ahead < bd) { bd = ahead; best = o; }
+  }
+  return best;
+}
+const rocketGeo = (() => {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.0, 10), new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.3, metalness: 0.6 }));
+  body.rotation.x = Math.PI / 2;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.35, 10), new THREE.MeshBasicMaterial({ color: 0xff3020 }));
+  nose.rotation.x = Math.PI / 2; nose.position.z = 0.65;
+  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.9, 10, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.4, 0.3), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+  fire.rotation.x = -Math.PI / 2; fire.position.z = -0.95;
+  g.add(body, nose, fire);
+  return g;
+})();
+function fireRocket(c) {
+  if (c.fireCd > 0) return;
+  c.fireCd = c.isPlayer ? 0.45 : 1.2 + Math.random() * 1.4;
+  const mesh = rocketGeo.clone();
+  scene.add(mesh);
+  race.rockets.push({ owner: c, target: pickTarget(c), prog: c.prog + 2.5, lat: c.lat + (Math.random() < 0.5 ? -1.4 : 1.4), v: c.v + 48, t: 0, mesh });
+  if (c.isPlayer) sfx.rocket();
+}
+function updateRockets(dt) {
+  const L = track.length;
+  for (let k = race.rockets.length - 1; k >= 0; k--) {
+    const r = race.rockets[k];
+    r.t += dt;
+    const tg = r.target;
+    if (tg && (tg.wreckT > 0)) r.target = null;
+    r.prog += r.v * dt;
+    if (r.target) r.lat += Math.max(-26 * dt, Math.min(26 * dt, r.target.lat - r.lat));
+    const s = ((r.prog % L) + L) % L;
+    const q = track.at(s, r.lat);
+    r.mesh.position.set(q.x, q.y + 1.1, q.z);
+    r.mesh.rotation.y = Math.atan2(q.tx, q.tz);
+    if (Math.random() < 0.6) puff(q.x, q.y + 1.1, q.z, 0.7, 0.6, 0xcccccc, 0.5, 2);
+    let done = false;
+    if (r.target && r.prog >= r.target.prog - 1 && Math.abs(r.lat - r.target.lat) < 2.6) { rocketHit(r, r.target); done = true; }
+    else if (r.t > (r.target ? 4 : 1.6)) done = true;
+    if (done) {
+      for (let i = 0; i < 8; i++) puff(q.x + (Math.random() - 0.5) * 2, q.y + 1 + Math.random() * 2, q.z + (Math.random() - 0.5) * 2, 2.2, 1.1, i % 2 ? 0xff8a2a : 0x666666, 2.5, 1.5);
+      scene.remove(r.mesh);
+      race.rockets.splice(k, 1);
+    }
+  }
+}
+function rocketHit(r, tg) {
+  sfx.crash();
+  if (tg.isPlayer) {
+    // geraakt: even tollen en snelheid kwijt, maar je ligt er niet uit
+    tg.spinT = 1.1; tg.v *= 0.45;
+    if (tg.drifting) { tg.drifting = false; tg.driftT = 0; }
+    flash('AU, GERAAKT!');
+    race.shake = 0.9;
+    if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+  } else if (r.owner.isPlayer) {
+    tg.kick = (Math.random() < 0.5 ? -1 : 1) * 8;
+    takedown(tg);
+  } else {
+    tg.wreckT = 2.8; tg.v *= 0.5; tg.spinDir = Math.random() < 0.5 ? -1 : 1;
+  }
+}
+function updateJet(c, dt) {
+  if (!(c.jetT > 0)) return;
+  c.jetT -= dt; c.fireCd -= dt;
+  if (!c.isPlayer && !c.finished && race.count <= 0) { const tg = pickTarget(c); if (tg && tg.prog - c.prog < 140 && c.fireCd <= 0) fireRocket(c); }
+  if (c.jetT <= 0) { c.jetT = 0; c.mesh.userData.jet.visible = false; }
+}
+
 function takedown(b) {
   b.wreckT = 2.8; b.v *= 0.5;
   b.spinDir = Math.sign(b.kick) || 1;
@@ -370,7 +521,9 @@ function updateBot(c, dt, racing) {
     }
   }
   let vt = racing ? MAX * c.skill * c.pace : 0;
-  vt *= 1 - Math.min(0.28, curvatureAhead(c.s) * 0.4);
+  if (c.jetT > 0) vt *= 1.22;
+  vt *= 1 - Math.min(0.42, curvatureAhead(c.s) * 0.4);
+  vt *= 1 - Math.max(-0.2, Math.min(0.2, c.slope * 1.6)); // bergop langzamer, bergaf sneller
   // elastiek: niet eindeloos ver weg rijden, niet te ver achterblijven
   const gap = c.prog - p.prog;
   if (gap > 150) vt *= 0.93; else if (gap < -120) vt *= 1.08;
@@ -459,8 +612,12 @@ function updateRace(dt) {
     if (r.count > -1) { r.count -= dt; if (r.count <= -1) $('count').hidden = true; }
   }
 
-  for (const c of r.cars) (c.isPlayer ? updatePlayer : updateBot)(c, dt, racing);
-  if (racing) collide();
+  for (const c of r.cars) { (c.isPlayer ? updatePlayer : updateBot)(c, dt, racing); updateJet(c, dt); }
+  if (racing) { collide(); updateItems(dt); }
+  updateRockets(dt);
+  $('btnFire').hidden = !(r.player.jetT > 0) || r.player.finished;
+  $('jetbar').hidden = !(r.player.jetT > 0);
+  if (r.player.jetT > 0) $('jetfill').style.width = (r.player.jetT / JET_TIME * 100) + '%';
   updateSmoke(dt);
 
   // rondes (speler)
@@ -500,6 +657,14 @@ function updateRace(dt) {
       c.mesh.position.y = c.y + Math.max(0, 6 * t - 9 * t * t);
       c.mesh.rotation.z = c.spinDir * Math.min(Math.PI * 2, t * 7);
     } else { c.mesh.rotation.z = 0; }
+    if (c.jetT > 0) {
+      const tIn = Math.min(1, (JET_TIME - c.jetT) * 3, c.jetT * 2); // in- en uitvliegen
+      c.mesh.position.y += tIn * (0.9 + Math.sin(performance.now() / 180 + c.s) * 0.12);
+      c.mesh.rotation.z = -c.steer * 0.25 * tIn; // inhellen in de bocht
+      ud.jet.scale.setScalar(Math.max(0.01, tIn));
+      ud.jetFlame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
+    }
+    if (c.spinT > 0) c.mesh.rotation.y = c.h + (1.1 - c.spinT) * Math.PI * 2 / 1.1;
     ud.body.rotation.z = -c.steer * 0.06;
     for (const w of ud.wheels) {
       w.children[0].rotation.x += c.v * dt / ud.radius;
@@ -746,6 +911,7 @@ function frame(now) {
       blur = p.boostT > 0 ? 1 : Math.max(0, p.v / MAX - 0.9) * 2;
     } else { if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); } updateMenuCam(dt); }
     if (sky) sky.material.uniforms.time.value = now / 1000;
+    if (trackMesh.update) trackMesh.update(dt);
     gfx.render(scene, camera, blur);
   }
   requestAnimationFrame(frame);
@@ -756,4 +922,4 @@ setMode('menu');
 requestAnimationFrame(frame);
 
 // voor tests en screenshots
-window.TT = { setLevel: l => { level = l; }, clearRecords: () => { store.set('bestPerTrack', {}); store.set('best', {}); }, get level() { return level; }, autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };
+window.TT = { giveJet: c => giveJet(c || race.player), setLevel: l => { level = l; }, clearRecords: () => { store.set('bestPerTrack', {}); store.set('best', {}); }, get level() { return level; }, autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };

@@ -96,6 +96,7 @@ export const sfx = {
   wall: () => burst(0.18, 500, 'lowpass', 0.35),
   bump: () => { burst(0.15, 900, 'lowpass', 0.4); tone(90, 0.15, 'sine', 0.3); },
   crash: () => { burst(1.2, 1500, 'lowpass', 0.8, 120); tone(70, 0.6, 'sine', 0.5, 0, 30); },
+  rocket: () => { burst(0.5, 1200, 'bandpass', 0.35, 300); tone(500, 0.3, 'sawtooth', 0.05, 0, 150); },
   lap: () => { tone(660, 0.12, 'square', 0.1); tone(990, 0.2, 'square', 0.1, 0.12); },
   finish: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.7 : 0.18, 'square', 0.12, i * 0.15)),
 };

@@ -14,11 +14,11 @@ async def main():
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('http://localhost:8123/index.html'); await pg.wait_for_timeout(1500)
         # niveau 4 = standaard-balans: goed sturen wint net, niet sturen wordt laatste
-        for tid in ('tommy', 'achtbaan'):
+        for tid in ('tommy', 'achtbaan', 'eiland'):
             for mode in ('knoppen', False):
                 print(await pg.evaluate(JS, [mode, tid, 4]))
         # het hele bereik: hoe ver komt goed sturen op niveau 1, 7 en 10?
-        for lv in (1, 7, 10):
+        for lv in (1, 10):
             print(await pg.evaluate(JS, ['knoppen', 'tommy', lv]))
         print(errs)
         await b.close()

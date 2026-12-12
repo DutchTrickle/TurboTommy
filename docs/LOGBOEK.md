@@ -2,6 +2,27 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.6: straaljagers, echte reclames en Vulkaaneiland (12 december 2026)
+
+Tommy wilde alles echter, reclames langs de weg, een straaljager-upgrade en een derde circuit.
+
+- **Reclameborden:** echte reclames met logo's van verzonnen merken (Turbo Cola, Raket brandstof, Bergse Banden, Zoef Air, Knal Chips, Pixel, Snelle Snacks, Vroem, IJskoud en Tommy Racing). Echte merken mogen we niet namaken
+- **Echter circuit:** vanghekken met gaas en palen, en rood-witte bandenstapels in de scherpe bochten
+- **Bergop en bergaf:** bergop ga je langzamer, bergaf sneller
+- **Straaljager-upgrade:** zwevende, draaiende kristallen verschijnen op willekeurige plekken op de baan. Pak er een en je wordt 10 seconden een halve straaljager: vleugels, staartvinnen, een straalmotor, je zweeft boven de weg en je gaat harder. Met de rode **VUUR**-knop schiet je raketten die op de auto voor je afgaan. Raak = takedown!
+- **Tegenstanders kunnen de upgrade ook pakken** en schieten dan ook. Word je geraakt, dan tol je even en verlies je snelheid, maar je ligt er niet uit
+- **Derde circuit: Vulkaaneiland** (3,1 km, 2 ronden). Een tropisch eiland in zee met strand en palmbomen. Je rijdt over de kustweg, klimt in haarspeldbochten de vulkaan op, rijdt langs de kraterrand en scheurt dan steil naar beneden terug naar het strand. Uit de krater komt rook en er gloeit lava
+
+| Straaljager! | Vulkaaneiland van boven |
+|---|---|
+| ![Straaljager](screenshots/v0.6/9-straaljager.png) | ![Eiland](screenshots/v0.6/12-eiland-lucht.png) |
+
+| Start op het strand | Reclames en bandenstapels |
+|---|---|
+| ![Start](screenshots/v0.6/10-eiland-start.png) | ![Reclames](screenshots/v0.6/11-eiland-vulkaan.png) |
+
+![Kies je circuit](screenshots/v0.6/3-kies-circuit.png)
+
 ## v0.5: moeilijkheid die meegroeit (12 december 2026)
 
 *Super* bleek te zwaar voor Tommy's tablet. En winnen moet steeds een beetje lastiger worden.

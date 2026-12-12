@@ -68,6 +68,12 @@
   .tbtn { position: absolute; bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: #ffffff22; border: 4px solid #ffffff55; display: flex; align-items: center; justify-content: center; font-size: 60px; pointer-events: none; transition: background .08s; }
   .tbtn.on { background: #ffe60066; border-color: #ffe600; }
   #btnL { left: 26px; } #btnR { right: 26px; }
+  #btnFire { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ff6a5a, #c4140a); border: 5px solid #ffd400; font-size: 46px; box-shadow: 0 0 30px #ff3a2a99; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+  #btnFire small { font-size: 16px; font-weight: 900; margin-top: -4px; }
+  #btnFire:active { transform: translateX(-50%) scale(0.93); }
+  #jetbar { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); width: 300px; height: 26px; border-radius: 13px; background: #0008; overflow: hidden; border: 2px solid #ffd400; }
+  #jetfill { height: 100%; background: linear-gradient(90deg, #ff7a00, #ffd400); width: 100%; }
+  #jetbar span { position: absolute; inset: 0; text-align: center; font-weight: 900; font-size: 15px; line-height: 22px; color: #fff; text-shadow: 0 1px 2px #000; }
   #btnPause { position: absolute; top: 74px; left: 16px; width: 54px; height: 54px; border-radius: 14px; background: #0008; font-size: 26px; }
   #count, #flash { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font-size: 110px; font-weight: 900; font-style: italic; color: #ffe600; text-shadow: 0 0 30px #ff2bd6, 0 6px 0 #6a0a7a; pointer-events: none; }
   #flash { font-size: 64px; top: 22%; }
@@ -124,6 +130,8 @@
   <button id="btnPause">❚❚</button>
   <div class="pill tds" id="tds"></div>
   <div class="spd"><div id="boost" hidden>BOOST!</div><div id="speed">0</div><small>km/u</small></div>
+  <div id="jetbar" hidden><div id="jetfill"></div><span>✈ STRAALJAGER</span></div>
+  <button id="btnFire" hidden>🚀<small>VUUR</small></button>
   <div class="tbtn" id="btnL">◀</div>
   <div class="tbtn" id="btnR">▶</div>
   <div id="count" hidden></div>
