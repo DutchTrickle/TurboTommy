@@ -1,0 +1,9 @@
+# niet online zetten: alleen het spel zelf hoort op de website
+.git
+test
+docs
+README.md
+AGENTS.md
+wrangler.jsonc
+.assetsignore
+CLAUDE.md

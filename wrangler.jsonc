@@ -1,0 +1,6 @@
+// Cloudflare: het spel als statische website (zie .assetsignore)
+{
+  "name": "turbotommy",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "." }
+}

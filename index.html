@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12062e">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Turbo Tommy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8F%8E%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #12062e; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; color: #fff; touch-action: none; }
+  #app canvas { display: block; }
+  .screen { position: fixed; inset: 0; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+  .big { background: linear-gradient(180deg, #ff2bd6, #9b30ff); padding: 18px 44px; border-radius: 18px; font-size: 30px; font-weight: 900; letter-spacing: 1px; box-shadow: 0 6px 0 #4a0a7a, 0 0 30px #ff2bd688; }
+  .big.alt { background: linear-gradient(180deg, #00e5ff, #1e88ff); box-shadow: 0 6px 0 #0b3a7a, 0 0 30px #00e5ff66; }
+  .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #4a0a7a; }
+
+  /* menu */
+  #menu { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: radial-gradient(ellipse at center, #12062e55, #12062ecc); }
+  #menu h1 { margin: 0; font-size: min(15vw, 110px); font-weight: 900; font-style: italic; letter-spacing: 2px; line-height: .9; text-align: center;
+    background: linear-gradient(180deg, #fff 0%, #ffe600 45%, #ff7a00 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px #ff2bd6); }
+  #menu .btns { display: flex; gap: 22px; }
+  #best { opacity: .85; font-size: 18px; }
+  #version { position: fixed; right: 12px; bottom: 8px; opacity: .5; font-size: 14px; }
+
+  /* garage */
+  #garage { display: flex; justify-content: flex-end; pointer-events: none; }
+  #garage .panel { pointer-events: auto; width: min(52vw, 560px); height: 100%; background: #0d0424e6; border-left: 3px solid #00e5ff; padding: 16px 18px; overflow-y: auto; touch-action: pan-y; }
+  #garage h2 { margin: 0 0 8px; font-size: 28px; font-style: italic; }
+  .row h3 { margin: 12px 0 6px; font-size: 16px; opacity: .8; text-transform: uppercase; letter-spacing: 1px; }
+  .items { display: flex; flex-wrap: wrap; gap: 8px; }
+  .items button { background: #2c1a66; padding: 10px 16px; border-radius: 12px; font-size: 18px; font-weight: 700; border: 3px solid transparent; }
+  .items button.on { border-color: #ffe600; box-shadow: 0 0 12px #ffe60088; }
+  .items .sw { width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 3px solid #ffffff33; }
+  .items .sw.auto { width: auto; padding: 0 12px; border-radius: 22px; font-size: 14px; color: #000; text-shadow: 0 0 4px #fff; }
+  .items .sw.on { border-color: #ffe600; }
+  #garage .bar { display: flex; gap: 12px; margin-top: 18px; }
+  #garage .bar .big { font-size: 22px; padding: 12px 24px; }
+
+  /* hud */
+  #hud { pointer-events: auto; }
+  .top { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 16px; pointer-events: none; }
+  .pill { background: #0008; border-radius: 14px; padding: 6px 14px; font-size: 24px; font-weight: 800; }
+  #pos { font-size: 44px; color: #ffe600; text-shadow: 0 0 12px #ff7a00; }
+  .spd { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  #speed { font-size: 46px; font-weight: 900; font-style: italic; }
+  .spd small { display: block; opacity: .7; margin-top: -8px; }
+  #boost { color: #00ffa3; font-weight: 900; font-size: 22px; text-shadow: 0 0 10px #00ffa3; }
+  .tbtn { position: absolute; bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: #ffffff22; border: 4px solid #ffffff55; display: flex; align-items: center; justify-content: center; font-size: 60px; pointer-events: none; transition: background .08s; }
+  .tbtn.on { background: #ffe60066; border-color: #ffe600; }
+  #btnL { left: 26px; } #btnR { right: 26px; }
+  #btnPause { position: absolute; top: 74px; left: 16px; width: 54px; height: 54px; border-radius: 14px; background: #0008; font-size: 26px; }
+  #count, #flash { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font-size: 110px; font-weight: 900; font-style: italic; color: #ffe600; text-shadow: 0 0 30px #ff2bd6, 0 6px 0 #6a0a7a; pointer-events: none; }
+  #flash { font-size: 64px; top: 22%; }
+  #flash.pop { animation: pop .5s ease-out; }
+  @keyframes pop { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .overlay { position: fixed; inset: 0; background: #0a0220cc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 24px; }
+  .overlay h2 { margin: 0; font-size: 52px; font-style: italic; color: #ffe600; }
+  .overlay .place { font-size: 70px; font-weight: 900; }
+  .overlay .rec { color: #00ffa3; font-weight: 800; }
+  .overlay .btns { display: flex; gap: 16px; margin-top: 10px; }
+  .overlay .big { font-size: 24px; padding: 14px 28px; }
+  #resBody { text-align: center; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="menu" class="screen">
+  <h1>TURBO<br>TOMMY</h1>
+  <div class="btns">
+    <button class="big" id="btnRace">RACEN!</button>
+    <button class="big alt" id="btnGarage">GARAGE</button>
+  </div>
+  <div id="best"></div>
+  <div id="version"></div>
+</div>
+
+<div id="garage" class="screen" hidden>
+  <div class="panel">
+    <h2>Jouw racewagen</h2>
+    <div id="opts"></div>
+    <div class="bar">
+      <button class="big alt" id="btnRandom">🎲 Verras me</button>
+      <button class="big" id="btnGarageDone">Klaar</button>
+    </div>
+  </div>
+</div>
+
+<div id="hud" class="screen" hidden>
+  <div class="top">
+    <div class="pill" id="lap"></div>
+    <div class="pill" id="pos"></div>
+    <div class="pill" id="time"></div>
+  </div>
+  <button id="btnPause">❚❚</button>
+  <div class="spd"><div id="boost" hidden>BOOST!</div><div id="speed">0</div><small>km/u</small></div>
+  <div class="tbtn" id="btnL">◀</div>
+  <div class="tbtn" id="btnR">▶</div>
+  <div id="count" hidden></div>
+  <div id="flash" hidden></div>
+</div>
+
+<div id="pause" class="overlay" hidden>
+  <h2>Pauze</h2>
+  <div class="btns">
+    <button class="big" id="btnResume">Verder</button>
+    <button class="big alt" id="btnQuit">Stoppen</button>
+  </div>
+</div>
+
+<div id="result" class="overlay" hidden>
+  <h2 id="resTitle"></h2>
+  <div id="resBody"></div>
+  <div class="btns">
+    <button class="big" id="btnAgain">Nog een keer!</button>
+    <button class="big alt" id="btnToMenu">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
