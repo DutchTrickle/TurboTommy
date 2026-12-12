@@ -20,11 +20,14 @@
   .big:active { transform: translateY(4px); box-shadow: 0 2px 0 #4a0a7a; }
 
   /* menu */
-  #menu { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: radial-gradient(ellipse at center, #12062e55, #12062ecc); }
+  #menu { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: radial-gradient(ellipse at center, #0a183022, #0a183088); }
   #menu h1 { margin: 0; font-size: min(15vw, 110px); font-weight: 900; font-style: italic; letter-spacing: 2px; line-height: .9; text-align: center;
     background: linear-gradient(180deg, #fff 0%, #ffe600 45%, #ff7a00 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px #ff2bd6); }
   #menu .btns { display: flex; gap: 22px; }
   #best { opacity: .85; font-size: 18px; }
+  .mute { background: #ffffff22; padding: 8px 18px; border-radius: 12px; font-size: 18px; }
+  .tds:empty { display: none; }
+  .tds { position: absolute; top: 74px; right: 16px; }
   #version { position: fixed; right: 12px; bottom: 8px; opacity: .5; font-size: 14px; }
 
   /* garage */
@@ -45,7 +48,7 @@
   #hud { pointer-events: auto; }
   .top { position: absolute; top: 10px; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 16px; pointer-events: none; }
   .pill { background: #0008; border-radius: 14px; padding: 6px 14px; font-size: 24px; font-weight: 800; }
-  #pos { font-size: 44px; color: #ffe600; text-shadow: 0 0 12px #ff7a00; }
+  #pos { font-size: 40px; color: #ffe600; text-shadow: 0 0 12px #ff7a00; }
   .spd { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; }
   #speed { font-size: 46px; font-weight: 900; font-style: italic; }
   .spd small { display: block; opacity: .7; margin-top: -8px; }
@@ -78,6 +81,7 @@
     <button class="big alt" id="btnGarage">GARAGE</button>
   </div>
   <div id="best"></div>
+  <button class="mute" id="btnMute"></button>
   <div id="version"></div>
 </div>
 
@@ -99,6 +103,7 @@
     <div class="pill" id="time"></div>
   </div>
   <button id="btnPause">❚❚</button>
+  <div class="pill tds" id="tds"></div>
   <div class="spd"><div id="boost" hidden>BOOST!</div><div id="speed">0</div><small>km/u</small></div>
   <div class="tbtn" id="btnL">◀</div>
   <div class="tbtn" id="btnR">▶</div>
@@ -112,6 +117,7 @@
     <button class="big" id="btnResume">Verder</button>
     <button class="big alt" id="btnQuit">Stoppen</button>
   </div>
+  <button class="mute" id="btnMute2"></button>
 </div>
 
 <div id="result" class="overlay" hidden>

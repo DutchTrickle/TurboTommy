@@ -1,4 +1,4 @@
-// Auto-model uit simpele blokjes, plus de keuzes voor de garage.
+// Racewagen: gladde vormen (profielen die worden uitgetrokken), plus de keuzes voor de garage.
 import * as THREE from '../vendor/three.module.js';
 
 export const COLORS = [
@@ -25,7 +25,6 @@ export const OPTIONS = {
 
 export const DEFAULT_LOOK = { shape: 'bolide', color: '#ff1e3c', color2: 'auto', pattern: 'streep', glow: '#00e5ff' };
 
-// Tweede kleur die goed bij de hoofdkleur past
 export function autoColor2(hex) {
   const c = new THREE.Color(hex), hsl = {};
   c.getHSL(hsl);
@@ -46,106 +45,219 @@ export function randomLook() {
 }
 
 function patternTexture(pattern, c1, c2) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
   const g = cv.getContext('2d');
-  g.fillStyle = c1; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = c1; g.fillRect(0, 0, 256, 256);
   g.fillStyle = c2; g.strokeStyle = c2;
-  if (pattern === 'streep') g.fillRect(48, 0, 32, 128);
-  if (pattern === 'dubbel') { g.fillRect(30, 0, 18, 128); g.fillRect(80, 0, 18, 128); }
-  if (pattern === 'blokjes') for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 2) g.fillRect(x * 16, y * 16, 16, 16);
+  if (pattern === 'streep') g.fillRect(104, 0, 48, 256);
+  if (pattern === 'dubbel') { g.fillRect(84, 0, 26, 256); g.fillRect(146, 0, 26, 256); }
+  if (pattern === 'blokjes') for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) g.fillRect(x * 16, y * 16, 16, 16);
   if (pattern === 'pijlen') {
-    g.lineWidth = 12;
-    for (let y = -10; y < 140; y += 44) { g.beginPath(); g.moveTo(14, y + 34); g.lineTo(64, y); g.lineTo(114, y + 34); g.stroke(); }
+    g.lineWidth = 18; g.lineJoin = 'round';
+    for (let y = -10; y < 280; y += 60) { g.beginPath(); g.moveTo(60, y + 44); g.lineTo(128, y); g.lineTo(196, y + 44); g.stroke(); }
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
 
-const carbon = new THREE.MeshLambertMaterial({ color: 0x1b1d24 });
-const tyre = new THREE.MeshLambertMaterial({ color: 0x111111 });
-const glass = new THREE.MeshLambertMaterial({ color: 0x0b1a33, emissive: 0x0a2a55 });
+// ---- geometrie-hulpjes ----
+
+// Zijprofiel (punten [z, y]) uittrekken over de breedte, met afgeronde randen.
+// taper(z) geeft per lengtepositie hoe breed (0..1) het moet zijn.
+function profileBody(pts, width, taper, bevel = 0.08, curveSegs = 6) {
+  const shape = new THREE.Shape();
+  shape.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.length === 4) shape.quadraticCurveTo(p[2], p[3], p[0], p[1]); // [z, y, controlZ, controlY]
+    else shape.lineTo(p[0], p[1]);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: curveSegs, steps: 1,
+  });
+  geo.translate(0, 0, -(width - bevel * 2) / 2);
+  // shape-x = lengte (z), shape-y = hoogte, extrude = breedte -> draaien zodat breedte = x en lengte = z
+  geo.rotateY(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (taper ? taper(pos.getZ(i)) : 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Voegt geometrieën samen tot één (minder tekenwerk = sneller op de tablet)
+function merge(geos) {
+  const parts = geos.map(g => (g.index ? g.toNonIndexed() : g));
+  let n = 0;
+  for (const g of parts) n += g.attributes.position.count;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of parts) {
+    if (!g.attributes.normal) g.computeVertexNormals();
+    pos.set(g.attributes.position.array, o * 3);
+    nor.set(g.attributes.normal.array, o * 3);
+    o += g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+
+// Patroon van bovenaf op de carrosserie projecteren
+function planarUV(geo, w, zMin, zMax) {
+  const p = geo.attributes.position, uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) { uv[i * 2] = 0.5 - p.getX(i) / w; uv[i * 2 + 1] = (p.getZ(i) - zMin) / (zMax - zMin); }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+const at = (g, x, y, z, rx = 0, ry = 0, rz = 0, s = null) => {
+  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), s || new THREE.Vector3(1, 1, 1));
+  return g.applyMatrix4(m);
+};
+
+function roundedPlate(w, h, d, r) {
+  // plaatje met afgeronde voor- en achterkant (vleugel)
+  const s = new THREE.Shape();
+  s.moveTo(-d / 2 + r, -h / 2); s.lineTo(d / 2 - r, -h / 2); s.quadraticCurveTo(d / 2, -h / 2, d / 2, 0); s.quadraticCurveTo(d / 2, h / 2, d / 2 - r, h / 2);
+  s.lineTo(-d / 2 + r, h / 2); s.quadraticCurveTo(-d / 2, h / 2, -d / 2, 0); s.quadraticCurveTo(-d / 2, -h / 2, -d / 2 + r, -h / 2);
+  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, curveSegments: 4 });
+  g.translate(0, 0, -w / 2);
+  g.rotateY(Math.PI / 2); // breedte langs x, diepte langs z
+  return g;
+}
+
+const SHAPES = {
+  pijl: { len: 1.0, nose: 1.15, pod: 0.36, wheel: 0.42, w: 1.95, wing: 1.0 },
+  bolide: { len: 1.0, nose: 1.0, pod: 0.48, wheel: 0.46, w: 2.05, wing: 1.1 },
+  beest: { len: 0.95, nose: 0.85, pod: 0.66, wheel: 0.54, w: 2.35, wing: 1.25 },
+};
+
+const geoCache = new Map();
+function carGeometry(shapeId) {
+  if (geoCache.has(shapeId)) return geoCache.get(shapeId);
+  const d = SHAPES[shapeId] || SHAPES.bolide;
+  const L = d.len, N = d.nose;
+  const tipZ = 1.2 + 1.7 * N;
+  // romp + neus in één profiel: [z, y] of [z, y, cz, cy] voor een bocht
+  const body = profileBody([
+    [-1.9 * L, 0.28], [-1.9 * L, 0.62], [-0.9, 1.02, -1.5, 0.95], [-0.15, 0.86, -0.4, 1.08],
+    [0.9, 0.72, 0.3, 0.72], [tipZ, 0.4, 1.9, 0.68], [tipZ + 0.12, 0.3, tipZ + 0.14, 0.38], [0.6, 0.18, tipZ - 0.4, 0.18],
+  ], 0.86, z => (z > 0.9 ? 1 - 0.62 * Math.min(1, (z - 0.9) / (tipZ - 0.9)) : z < -1.2 ? 1 - 0.2 * Math.min(1, (-1.2 - z) / 0.7) : 1), 0.1, 8);
+  // zijbakken
+  const podShape = [[-1.2 * L, 0.28], [-1.2 * L, 0.5], [0.35, 0.72, -0.4, 0.75], [0.6, 0.45, 0.62, 0.7], [0.4, 0.22, 0.62, 0.22]];
+  const podL = profileBody(podShape, d.pod, z => (z < -0.6 ? 0.65 + 0.35 * (z + 1.2 * L) / (1.2 * L - 0.6) : 1), 0.08);
+  const podR = podL.clone();
+  at(podL, 0.43 + d.pod / 2, 0, -0.35); at(podR, -0.43 - d.pod / 2, 0, -0.35);
+  const paintGeo = planarUV(merge([body, podL, podR]), 2.0, -1.9, tipZ + 0.2);
+
+  // tweede kleur: vleugels + eindplaten
+  const fz = tipZ - 0.25;
+  const fw = at(roundedPlate(d.w, 0.07, 0.62, 0.03), 0, 0.22, fz);
+  const fw2 = at(roundedPlate(d.w * 0.85, 0.05, 0.32, 0.02), 0, 0.33, fz - 0.15, -0.25);
+  const rz = -1.95 * L;
+  const rw = at(roundedPlate(1.75 * d.wing, 0.09, 0.62, 0.04), 0, 1.42, rz, 0.12);
+  const rw2 = at(roundedPlate(1.75 * d.wing, 0.06, 0.32, 0.02), 0, 1.58, rz - 0.3, 0.35);
+  const secondGeo = merge([fw, fw2, rw, rw2]);
+
+  // carbon: eindplaten, steunen, vloer, halo
+  const ep = (x, y, z, h, dz) => at(new THREE.BoxGeometry(0.05, h, dz), x, y, z);
+  const carbonGeo = merge([
+    ep(d.w / 2, 0.32, fz, 0.32, 0.7), ep(-d.w / 2, 0.32, fz, 0.32, 0.7),
+    ep(0.875 * d.wing, 1.35, rz - 0.1, 0.62, 0.85), ep(-0.875 * d.wing, 1.35, rz - 0.1, 0.62, 0.85),
+    at(new THREE.BoxGeometry(0.08, 0.7, 0.28), 0, 1.05, rz + 0.1),
+    at(new THREE.BoxGeometry(1.7, 0.06, 3.6 * L), 0, 0.17, -0.2),
+    at(new THREE.TorusGeometry(0.42, 0.045, 8, 24, Math.PI), 0, 0.92, 0.25, 0, Math.PI / 2, 0, new THREE.Vector3(1, 0.9, 1.25)),
+    at(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), 0, 1.0, 0.78, 0.6),
+    // ophanging (wishbones)
+    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), d.w / 4, 0.45, tipZ - 1.3, 0, 0, Math.PI / 2),
+    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), -d.w / 4, 0.45, tipZ - 1.3, 0, 0, Math.PI / 2),
+    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), d.w / 4, 0.42, -1.5 * L, 0, 0, Math.PI / 2),
+    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), -d.w / 4, 0.42, -1.5 * L, 0, 0, Math.PI / 2),
+  ]);
+
+  // band: gedraaid profiel met ronde zijkanten
+  const r = d.wheel, tw = 0.24 + r * 0.25;
+  const tp = [];
+  for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + (k / 8) * Math.PI; tp.push(new THREE.Vector2(r - 0.09 + Math.cos(a) * 0.09, Math.sin(a) * tw)); }
+  tp.unshift(new THREE.Vector2(r * 0.62, -tw)); tp.push(new THREE.Vector2(r * 0.62, tw));
+  const tyre = new THREE.LatheGeometry(tp, 24); tyre.rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, tw * 1.7, 20); rim.rotateZ(Math.PI / 2);
+  const res = { paintGeo, secondGeo, carbonGeo, tyre, rim, d, tipZ, rz, tw };
+  geoCache.set(shapeId, res);
+  return res;
+}
+
+const carbonMat = new THREE.MeshPhongMaterial({ color: 0x1b1d24, shininess: 40 });
+const tyreMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
 
 // Bouwt een auto. Voorkant wijst naar +z. Ongeveer 5 m lang.
 export function buildCar(look) {
-  const L = Object.assign({}, DEFAULT_LOOK, look);
-  const c2 = L.color2 === 'auto' ? autoColor2(L.color) : L.color2;
-  const main = new THREE.MeshLambertMaterial({ color: L.color });
-  const second = new THREE.MeshLambertMaterial({ color: c2 });
-  const patterned = new THREE.MeshLambertMaterial({ map: patternTexture(L.pattern, L.color, c2) });
-  const dims = {
-    pijl: { len: 3.4, nose: 1.8, pod: 0.42, wheel: 0.42, w: 1.9 },
-    bolide: { len: 3.0, nose: 1.5, pod: 0.55, wheel: 0.46, w: 2.0 },
-    beest: { len: 2.8, nose: 1.2, pod: 0.75, wheel: 0.55, w: 2.3 },
-  }[L.shape] || {};
-
+  const Lk = Object.assign({}, DEFAULT_LOOK, look);
+  const c2 = Lk.color2 === 'auto' ? autoColor2(Lk.color) : Lk.color2;
+  const G = carGeometry(Lk.shape);
+  const d = G.d;
   const car = new THREE.Group();
   const body = new THREE.Group();
   car.add(body);
-  const box = (w, h, l, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), mat); m.position.set(x, y, z); body.add(m); return m; };
-
-  // romp: bovenkant met patroon
-  box(0.9, 0.5, dims.len, [main, main, patterned, main, main, main], 0, 0.55, 0);
-  // neus
-  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.42, dims.nose, 8), main);
-  nose.rotation.x = Math.PI / 2; nose.scale.set(1, 1, 0.6);
-  nose.position.set(0, 0.48, dims.len / 2 + dims.nose / 2 - 0.05);
-  body.add(nose);
-  // zijbakken
-  box(dims.pod, 0.42, 1.6, [second, second, patterned, second, second, second], 0.45 + dims.pod / 2, 0.45, -0.2);
-  box(dims.pod, 0.42, 1.6, [second, second, patterned, second, second, second], -0.45 - dims.pod / 2, 0.45, -0.2);
-  // cockpit + luchtinlaat
-  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), glass);
-  cockpit.scale.set(1, 0.9, 1.6); cockpit.position.set(0, 0.8, 0.35);
-  body.add(cockpit);
-  box(0.45, 0.45, 0.9, main, 0, 1.0, -0.55);
-  // voorvleugel
-  const fz = dims.len / 2 + dims.nose - 0.2;
-  box(dims.w, 0.08, 0.5, second, 0, 0.25, fz);
-  box(0.06, 0.3, 0.5, carbon, dims.w / 2, 0.35, fz);
-  box(0.06, 0.3, 0.5, carbon, -dims.w / 2, 0.35, fz);
-  // achtervleugel
-  const rz = -dims.len / 2 - 0.15;
-  box(0.08, 0.6, 0.3, carbon, 0.35, 1.0, rz);
-  box(0.08, 0.6, 0.3, carbon, -0.35, 1.0, rz);
-  box(1.7, 0.1, 0.55, second, 0, 1.35, rz);
-  box(0.06, 0.5, 0.6, main, 0.85, 1.2, rz);
-  box(0.06, 0.5, 0.6, main, -0.85, 1.2, rz);
+  body.add(new THREE.Mesh(G.paintGeo, new THREE.MeshPhongMaterial({ map: patternTexture(Lk.pattern, Lk.color, c2), shininess: 90, specular: 0x666666 })));
+  body.add(new THREE.Mesh(G.secondGeo, new THREE.MeshPhongMaterial({ color: c2, shininess: 70 })));
+  body.add(new THREE.Mesh(G.carbonGeo, carbonMat));
+  // helm van de coureur in de tweede kleur, met donker vizier
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), new THREE.MeshPhongMaterial({ color: c2, shininess: 100 }));
+  helmet.position.set(0, 1.0, 0.15);
+  body.add(helmet);
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.245, 16, 8, -0.9, 1.8, 1.1, 0.7), new THREE.MeshPhongMaterial({ color: 0x111122, shininess: 120 }));
+  visor.position.copy(helmet.position);
+  body.add(visor);
   // achterlicht
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.05), new THREE.MeshBasicMaterial({ color: 0xff2040 }));
-  tail.position.set(0, 0.45, -dims.len / 2 - 0.02);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.04), new THREE.MeshBasicMaterial({ color: 0xff2040 }));
+  tail.position.set(0, 0.5, -1.9 * d.len - 0.02);
   body.add(tail);
+  // boost-vlam (alleen zichtbaar bij boost)
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x66e0ff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.6, 12, 1, true), flameMat);
+  flame.rotation.x = -Math.PI / 2;
+  flame.position.set(0, 0.5, -1.9 * d.len - 0.85);
+  flame.visible = false;
+  body.add(flame);
 
   // wielen
-  const r = dims.wheel;
-  const wheelGeo = new THREE.CylinderGeometry(r, r, 0.45, 14);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.47, 10);
-  rimGeo.rotateZ(Math.PI / 2);
+  const rimMat = new THREE.MeshPhongMaterial({ color: c2, shininess: 80 });
   const wheels = [];
-  const wx = dims.w / 2 - 0.1 + (L.shape === 'beest' ? 0.1 : 0);
-  for (const [x, z] of [[wx, dims.len / 2 - 0.1], [-wx, dims.len / 2 - 0.1], [wx, -dims.len / 2 + 0.3], [-wx, -dims.len / 2 + 0.3]]) {
+  const wx = d.w / 2 - 0.12 + (Lk.shape === 'beest' ? 0.1 : 0);
+  for (const [x, z] of [[wx, G.tipZ - 1.3], [-wx, G.tipZ - 1.3], [wx + 0.04, -1.5 * d.len], [-wx - 0.04, -1.5 * d.len]]) {
     const w = new THREE.Group();
-    w.add(new THREE.Mesh(wheelGeo, tyre), new THREE.Mesh(rimGeo, second));
-    w.position.set(x, r, z);
+    const spin = new THREE.Group();
+    spin.add(new THREE.Mesh(G.tyre, tyreMat), new THREE.Mesh(G.rim, rimMat));
+    w.add(spin);
+    w.position.set(x, d.wheel, z);
+    w.userData.front = z > 0;
     car.add(w); wheels.push(w);
   }
 
   // neongloed onder de auto (plat vlak met verloop, geen echte lamp = snel)
-  if (L.glow !== 'uit') {
+  if (Lk.glow !== 'uit') {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
     const g = cv.getContext('2d'), grd = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    grd.addColorStop(0, L.glow); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    grd.addColorStop(0, Lk.glow); grd.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.rotation.x = -Math.PI / 2; glow.position.y = 0.08;
     car.add(glow);
   }
-  // schaduw
-  const sh = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 5.4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.06;
+  // zachte schaduw
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const sg = cv.getContext('2d'), sgr = sg.createRadialGradient(32, 32, 8, 32, 32, 32);
+  sgr.addColorStop(0, 'rgba(0,0,0,0.55)'); sgr.addColorStop(1, 'rgba(0,0,0,0)');
+  sg.fillStyle = sgr; sg.fillRect(0, 0, 64, 64);
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.05;
   car.add(sh);
 
-  car.userData = { wheels, body, radius: r };
+  car.userData = { wheels, body, radius: d.wheel, flame };
   return car;
 }

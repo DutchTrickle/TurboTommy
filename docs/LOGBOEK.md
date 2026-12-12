@@ -2,6 +2,28 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.3: buiten racen met publiek (12 december 2026)
+
+Tommy won zijn eerste race vrij makkelijk en had een lijstje wensen. Alles zit erin:
+
+- **Meer polygonen:** de auto's zijn opnieuw gebouwd met ronde, gladde vormen in plaats van blokjes, met helm, halo, ophanging en echte banden
+- **Overdag in de openlucht:** blauwe lucht, wolken, zon, gras, bomen en bergen. De neon is weg, de vangrails zijn nu reclameborden
+- **Publiek op de tribunes:** 4 tribunes vol mensjes die springen, en extra hard als er iets gebeurt
+- **Meer tegenstanders:** 7 in plaats van 3 (Bliksem, Raket, Turbo Tijger, Komeet, Storm, Donder, Vlam), en ze zijn sneller. Je start als 5e
+- **Driften:** houd een kant lang vast bij hoge snelheid. De auto glijdt met rook achter de banden. Drift je lang genoeg, dan krijg je een *DRIFT BOOST*
+- **Tegenstanders uitschakelen:** ram ze opzij tegen de muur of knal er hard op. *TAKEDOWN!*: ze maken een salto en jij krijgt een boost
+- **Meer en snellere turbo's:** 9 boostvakken, en 3 gouden turbo-ringen in de lucht die je extra hard vooruit schieten
+- **Geluid:** motor die meegaat met je snelheid, piepende banden, boost, botsingen, crash, publiek en een fanfare bij de finish. Uitzetten kan in het menu en bij pauze
+- **Moeilijker:** in de test wint een speler die alles goed doet maar net, ongeveer 1 seconde voor de rest
+
+| Start tussen 7 tegenstanders | Takedown bij de tribune |
+|---|---|
+| ![Start](screenshots/v0.3/3-race.png) | ![Takedown](screenshots/v0.3/4-race-bocht.png) |
+
+| Menu | Garage met de nieuwe auto |
+|---|---|
+| ![Menu](screenshots/v0.3/1-menu.png) | ![Garage](screenshots/v0.3/2-garage.png) |
+
 ## v0.2: Tommy's eigen circuit (12 december 2026)
 
 Tommy tekende zijn circuit met een stift op papier. Die tekening is overgetrokken naar het spel: "Circuit Tommy", ruim 2 km per ronde.

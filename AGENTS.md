@@ -8,5 +8,5 @@
   2. Screenshots maken: `python3 -m http.server 8123` in de repo, dan `python3 test/screenshots.py <versie>`.
   3. Een stukje bovenaan `docs/LOGBOEK.md` met wat er nieuw is en de screenshots.
   4. README bijwerken als de besturing of regels veranderen.
-- Bij spelbalans-wijzigingen: `python3 test/balance.py`. Perfect rijden moet winnen, niet sturen moet verliezen.
+- Bij spelbalans-wijzigingen: `python3 test/balance.py`. Goed rijden (ook met alleen hele knopdrukken, modus 'knoppen') moet net winnen, niet sturen moet laatste worden.
 - Op `main` pushen = live op de website (Cloudflare). Papa wil geen PR's mergen.
