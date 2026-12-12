@@ -6,7 +6,7 @@ import sys, os
 VER = sys.argv[1] if len(sys.argv) > 1 else 'dev'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'screenshots', 'v' + VER) + '/'
 os.makedirs(OUT, exist_ok=True)
-URL = URL
+URL = 'http://localhost:8123/index.html'
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])

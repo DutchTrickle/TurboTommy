@@ -2,6 +2,23 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.2: Tommy's eigen circuit (12 december 2026)
+
+Tommy tekende zijn circuit met een stift op papier. Die tekening is overgetrokken naar het spel: "Circuit Tommy", ruim 2 km per ronde.
+
+| Tommy's tekening | In het spel |
+|---|---|
+| ![Tekening](tekeningen/circuit-tommy.jpg) | ![Plattegrond](screenshots/v0.2/0-plattegrond.png) |
+
+- Start op het lange rechte stuk links, rijrichting omhoog (zoals het pijltje)
+- De haarspeldbocht linksonder is een klein beetje ruimer gemaakt, anders paste de weg er niet in
+- Boostvakken op het rechte stuk na de start, bij het begin van de lange bocht rechts en onderaan rechts
+- Nieuw: houd je lang een kant vast, dan gaat het gas vanzelf een beetje terug. Zo haal je ook de scherpe bochten
+
+| Menu | In de bocht |
+|---|---|
+| ![Menu](screenshots/v0.2/1-menu.png) | ![Bocht](screenshots/v0.2/4-race-bocht.png) |
+
 ## v0.1: de eerste race (12 december 2026)
 
 Het begin. Eén circuit (tijdelijk, tot Tommy's eigen tekening erin zit), één racewagen die je zelf samenstelt, en 3 computerauto's.

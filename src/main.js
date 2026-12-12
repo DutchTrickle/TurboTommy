@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { TRACK, buildTrack, buildTrackMesh } from './track.js';
 import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js';
 
-export const VERSION = '0.1';
+export const VERSION = '0.2';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -138,7 +138,9 @@ function updatePlayer(c, dt, racing) {
   if (auto) { const a = track.at(c.s + 20, 0); target = Math.max(-1, Math.min(1, wrapAng(angOf(a.x - c.x, a.z - c.z) - c.h) * 2)); }
   c.steer += (target - c.steer) * Math.min(1, dt * 8);
 
-  let vt = racing ? MAX * (1 - 0.1 * Math.abs(c.steer)) : 0;
+  // lang doorsturen = vanzelf wat gas terug, zodat je ook scherpe bochten haalt
+  c.hold = Math.abs(target) > 0.6 ? (c.hold || 0) + dt : 0;
+  let vt = racing ? MAX * (1 - 0.1 * Math.abs(c.steer) - Math.min(0.4, Math.max(0, c.hold - 0.35) * 0.5)) : 0;
   if (c.wallT > 0) { c.wallT -= dt; vt *= 0.55; }
   if (c.boostT > 0) { c.boostT -= dt; vt = MAX * 1.4; }
   c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt * (c.boostT > 0 ? 3 : 1), vt - c.v));

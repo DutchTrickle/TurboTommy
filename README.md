@@ -3,7 +3,7 @@
 Futuristisch racespel voor de tablet, gemaakt door Tommy (8) en papa, samen met AI.
 Waar we heen willen: F1 meets F-Zero meets Burnout. Met upgrades word je op den duur een halve straaljager die tegenstanders uitschakelt met raketten. We beginnen simpel.
 
-![Racen in v0.1](docs/screenshots/v0.1/3-race.png)
+![Racen](docs/screenshots/v0.2/3-race.png)
 
 ## Spelen
 
@@ -12,7 +12,8 @@ Open de website in Chrome op de tablet en tik op **RACEN!**. Tip: in Chrome via 
 - Gas geven gaat vanzelf.
 - Linkerkant van het scherm vasthouden = naar links, rechterkant = naar rechts. Op een computer: pijltjes of A/D.
 - Groene pijlenvakken op de weg geven een **boost**.
-- 3 ronden tegen 3 computerauto's. Je beste tijden worden bewaard.
+- Houd je lang een kant vast, dan gaat het gas vanzelf wat terug, zodat je de scherpe bochten haalt.
+- 3 ronden op Circuit Tommy (getekend door Tommy zelf) tegen 3 computerauto's. Je beste tijden worden bewaard.
 - In de **Garage** stel je je eigen racewagen samen: vorm, kleur, tweede kleur, patroon en neongloed. Of tik op *Verras me*.
 
 ## Hoe ons spel groeit
@@ -22,7 +23,7 @@ Elke versie met screenshots staat in het [logboek](docs/LOGBOEK.md).
 ## Techniek
 
 - Gewone webpagina met [three.js](https://threejs.org) (3D). Geen build-stap: `index.html` openen via een webserver is genoeg (`python3 -m http.server`).
-- `src/track.js`: het circuit (controlepunten) en de 3D-wereld eromheen.
+- `src/track.js`: het circuit (controlepunten, overgetrokken van een tekening) en de 3D-wereld eromheen. `test/plattegrond.py` tekent een bovenaanzicht om te controleren.
 - `src/car.js`: de auto, opgebouwd uit blokjes, plus de garage-opties.
 - `src/main.js`: menu, garage, race, besturing, computerauto's, camera.
 - `vendor/`: three.js (MIT-licentie).
