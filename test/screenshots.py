@@ -1,28 +1,37 @@
-import asyncio
-from playwright.async_api import async_playwright
-import sys, os
-# Maakt screenshots voor docs/screenshots/v<versie>/. Gebruik: python3 test/screenshots.py 0.2
+# Maakt screenshots voor docs/screenshots/v<versie>/. Gebruik: python3 test/screenshots.py 0.4
 # Start eerst een webserver in de repo-map: python3 -m http.server 8123
+import asyncio, sys, os
+from playwright.async_api import async_playwright
 VER = sys.argv[1] if len(sys.argv) > 1 else 'dev'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'screenshots', 'v' + VER) + '/'
 os.makedirs(OUT, exist_ok=True)
 URL = 'http://localhost:8123/index.html'
+
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-        pg = await b.new_page(viewport={'width':1340,'height':800})
-        errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto(URL); await pg.wait_for_timeout(3000)
-        await pg.screenshot(path=OUT+'1-menu.png')
+        b = await p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        pg = await b.new_page(viewport={'width': 1340, 'height': 800})
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.goto(URL); await pg.wait_for_timeout(3500)
+        shot = lambda name: pg.screenshot(path=OUT + name + '.png')
+        await shot('1-menu')
         await pg.click('#btnGarage'); await pg.wait_for_timeout(1500)
-        await pg.screenshot(path=OUT+'2-garage.png')
+        await shot('2-garage')
         await pg.click('#btnGarageDone')
-        await pg.evaluate('TT.autopilot="knoppen"; TT.startRace(); TT.step(1/60, 60*4.6)'); await pg.wait_for_timeout(400)
-        await pg.screenshot(path=OUT+'3-race.png')
-        await pg.evaluate('TT.step(1/60, 60*13)'); await pg.wait_for_timeout(400)
-        await pg.screenshot(path=OUT+'4-race-bocht.png')
-        await pg.evaluate('TT.step(1/60, 60*100)'); await pg.wait_for_timeout(800)
-        await pg.screenshot(path=OUT+'5-finish.png')
+        await pg.evaluate('TT.showPicker()'); await pg.wait_for_timeout(600)
+        await shot('3-kies-circuit')
+        await pg.evaluate('document.getElementById("pick").hidden=true; TT.autopilot="knoppen"; TT.startRace("tommy"); TT.step(1/60, 60*4.6)'); await pg.wait_for_timeout(1500)
+        await shot('4-tommy-start')
+        await pg.evaluate('TT.step(1/60, 60*13)'); await pg.wait_for_timeout(1200)
+        await shot('5-tommy-bocht')
+        await pg.evaluate('TT.startRace("achtbaan"); let i=0; while(TT.race.player.prog < 0.47*TT.track.length && i<60*80){TT.step(1/60,1); i++;}'); await pg.wait_for_timeout(1500)
+        await shot('6-achtbaan-race')
+        await pg.evaluate('TT.step(1/60, 60*2.2); TT.togglePause(); document.getElementById("pause").hidden=true; const t=TT.track, q=t.at(0.57*t.length); TT.camera.position.set(q.x+60, q.y+45, q.z+70); TT.camera.lookAt(q.x, q.y, q.z);')
+        await pg.wait_for_timeout(1500)
+        await shot('7-achtbaan-brug')
+        await pg.evaluate('TT.togglePause(); TT.step(1/60, 60*100)'); await pg.wait_for_timeout(1500)
+        await shot('8-finish')
         print(errs)
         await b.close()
+
 asyncio.run(main())

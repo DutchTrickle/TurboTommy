@@ -2,6 +2,40 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.4: Super-beeld en De Achtbaan (12 december 2026)
+
+Papa vond het meer F1GP-niveau dan een spel uit 2026. Daarom een grote grafische stap, plus een tweede circuit.
+
+**Beeld (standaard op *Super*):**
+- Echte, natuurkundig berekende lucht met bewegende wolken. Die lucht levert ook het licht en de reflecties
+- Glanzende lak met blanke laklaag op de auto's, metalen velgen met spaken, spiegels, luchtinlaten, diffuser en uitlaat
+- Echte schaduwen van auto's, tribunes en de startboog
+- Filmische kleuren, een gloed rond felle dingen (boost, ringen, achterlichten) en bewegingsonscherpte bij boost
+- Asfalt met reliëf, gras met sprietjes, glooiende heuvels in de verte en ronde bomen
+- Publiek met benen, armen die zwaaien en juichen, haar of petjes, en wapperende vlaggen
+- Startlichten op de startboog die één voor één aangaan
+- In het menu kun je het beeld op *Mooi* of *Snel* zetten als het hapert
+
+**Nieuw circuit: De Achtbaan** (2,1 km), gemaakt om fijn op te racen:
+- Een acht met een **brug**: halverwege rij je over de weg waar je net onderdoor ging
+- Breder (26 m) zodat er meer ruimte is om te beuken
+- Lange, flauwe bochten om te driften, glooiende heuvels, en een **chicane** vlak na de start waar het altijd druk is
+- 10 boostvakken en 4 turbo-ringen
+
+**Circuit kiezen:** na *RACEN!* kies je het circuit. Elk circuit heeft zijn eigen records.
+
+| Kies je circuit | De brug van De Achtbaan |
+|---|---|
+| ![Kiezen](screenshots/v0.4/3-kies-circuit.png) | ![Brug](screenshots/v0.4/7-achtbaan-brug.png) |
+
+| Circuit Tommy | De Achtbaan |
+|---|---|
+| ![Tommy](screenshots/v0.4/5-tommy-bocht.png) | ![Achtbaan](screenshots/v0.4/6-achtbaan-race.png) |
+
+| Start | Garage |
+|---|---|
+| ![Start](screenshots/v0.4/4-tommy-start.png) | ![Garage](screenshots/v0.4/2-garage.png) |
+
 ## v0.3: buiten racen met publiek (12 december 2026)
 
 Tommy won zijn eerste race vrij makkelijk en had een lijstje wensen. Alles zit erin:
