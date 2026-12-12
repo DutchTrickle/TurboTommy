@@ -4,7 +4,7 @@ import * as gfx from './gfx.js';
 import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js';
 
-export const VERSION = '0.4';
+export const VERSION = '0.5';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -18,7 +18,9 @@ let look = Object.assign({}, DEFAULT_LOOK, store.get('look', {}));
 const camera = new THREE.PerspectiveCamera(62, 1, 0.5, 6000);
 $('app').appendChild(gfx.renderer.domElement);
 let scene = new THREE.Scene();
-gfx.setQuality(store.get('quality', 'super'), scene, camera);
+// v0.5: Super bleek te zwaar voor de tablet -> eenmalig naar Mooi
+if (!store.get('q05', false)) { if (store.get('quality', 'mooi') === 'super') store.set('quality', 'mooi'); store.set('q05', true); }
+gfx.setQuality(store.get('quality', 'mooi'), scene, camera);
 window.addEventListener('resize', () => gfx.resize(camera));
 
 // ---------- circuit + racescène ----------
@@ -115,6 +117,14 @@ const BOTS = [
 ];
 const PLAYER_GRID = 4; // startplek van de speler (0 = pole position): 5e van de 8
 
+// ---------- moeilijkheid: niveau 1 t/m 10, past zich aan na elke race ----------
+const MIN_LEVEL = 1, MAX_LEVEL = 10;
+let level = store.get('level', 4);
+const levelSpeed = lv => 0.9 + 0.025 * lv; // zonder rondetijd: niveau 4 = de standaard-balans
+// Met een eigen snelste ronde op dit circuit: de snelste tegenstander mikt op (snelste ronde x paceFactor).
+// Niveau 4 = 3% langzamer dan je snelste ronde (een goede gewone ronde), elk niveau 2% sneller of langzamer.
+const paceFactor = lv => 1.11 - 0.02 * lv;
+
 let race = null;
 let mode = 'menu'; // menu | garage | race
 let paused = false;
@@ -173,7 +183,7 @@ function startRace(id = trackId) {
     const p = track.at(prog, lat);
     const h = angOf(p.tx, p.tz);
     cars.push({
-      isPlayer, mesh, name: isPlayer ? 'Jij' : e.name, skill: isPlayer ? 1 : e.skill,
+      isPlayer, mesh, name: isPlayer ? 'Jij' : e.name, skill: isPlayer ? 1 : e.skill * levelSpeed(level),
       x: p.x, z: p.z, y: p.y, slope: 0, h, vh: h, v: 0, steer: 0, hold: 0, drifting: false, driftT: 0, driftDir: 0,
       s: ((prog % L) + L) % L, lat, prog, hint: p.i,
       lane: lat, laneT: 2 + Math.random() * 3, kick: 0, hitT: 0, wreckT: 0,
@@ -181,7 +191,17 @@ function startRace(id = trackId) {
     });
   });
   const player = cars.find(c => c.isPlayer);
-  race = { cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
+  // tempo van de tegenstanders afstemmen op Tommy's snelste ronde op dit circuit
+  const myBest = bestOf(trackId).lap;
+  const paceTarget = myBest ? track.length / (myBest * paceFactor(level)) : null; // gemiddelde snelheid van de snelste tegenstander
+  const topSkill = Math.max(...BOTS.map(b => b.skill));
+  for (const c of cars) {
+    if (c.isPlayer) continue;
+    c.rel = c.skill / levelSpeed(level) / topSkill; // 1 = snelste tegenstander
+    c.pace = paceTarget ? (paceTarget * c.rel) / (MAX * c.skill) : 1; // eerste schatting, wordt bijgestuurd
+    c.paceT = 0; c.paceD = 0;
+  }
+  race = { paceTarget, cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
   $('result').hidden = true;
   setMode('race');
   camSnap = true;
@@ -233,7 +253,13 @@ function updatePlayer(c, dt, racing) {
     // computerbesturing (na de finish, en voor tests). TT.autopilot = 'knoppen' stuurt alleen met hele knopdrukken, zoals Tommy.
     const a = track.at(c.s + 12 + c.v * 0.35, -c.lat * 0.3);
     const err = wrapAng(angOf(a.x - c.x, a.z - c.z) - c.vh);
-    target = window.TT?.autopilot === 'knoppen' && !c.finished ? (Math.abs(err) > 0.06 ? Math.sign(err) : 0) : Math.max(-1, Math.min(1, err * 3));
+    const ap = window.TT?.autopilot;
+    if (ap === 'slordig' && !c.finished) {
+      // test-speler die niet perfect stuurt: reageert laat en mist soms een bocht
+      c.apT = (c.apT || 0) - dt;
+      if (c.apT <= 0) { c.apT = 0.25 + Math.random() * 0.3; c.apTarget = Math.random() < 0.2 ? 0 : (Math.abs(err) > 0.15 ? Math.sign(err) : 0); }
+      target = c.apTarget;
+    } else target = ap === 'knoppen' && !c.finished ? (Math.abs(err) > 0.06 ? Math.sign(err) : 0) : Math.max(-1, Math.min(1, err * 3));
   }
   c.steer += (target - c.steer) * Math.min(1, dt * 8);
   c.ringCd = Math.max(0, c.ringCd - dt);
@@ -334,11 +360,20 @@ function updateBot(c, dt, racing) {
     if (c.wreckT <= 0) { c.wreckT = 0; c.kick = 0; c.lane = c.lat; }
     return;
   }
-  let vt = racing ? MAX * c.skill : 0;
+  // tempo bijsturen: elke 4 s kijken of de gemiddelde snelheid klopt met het doel
+  if (race.paceTarget && racing) {
+    c.paceT += dt; c.paceD += c.v * dt;
+    if (c.paceT >= 4) {
+      const want = race.paceTarget * c.rel, got = c.paceD / c.paceT;
+      c.pace = Math.max(0.6, Math.min(1.35, c.pace * Math.max(0.92, Math.min(1.08, 1 + 0.7 * (want - got) / want))));
+      c.paceT = 0; c.paceD = 0;
+    }
+  }
+  let vt = racing ? MAX * c.skill * c.pace : 0;
   vt *= 1 - Math.min(0.28, curvatureAhead(c.s) * 0.4);
   // elastiek: niet eindeloos ver weg rijden, niet te ver achterblijven
   const gap = c.prog - p.prog;
-  if (gap > 150) vt *= 0.94; else if (gap < -80) vt *= 1.12;
+  if (gap > 150) vt *= 0.93; else if (gap < -120) vt *= 1.08;
   if (c.boostT > 0) { c.boostT -= dt; vt = MAX * c.boostMul; }
   if (c.wallT > 0) { c.wallT -= dt; vt *= 0.6; }
   c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt, vt - c.v));
@@ -517,13 +552,24 @@ function showResult() {
   if (!best.total || r.player.time < best.total) { best.total = r.player.time; rec += '<div class="rec">Nieuw record: snelste race!</div>'; }
   if (!best.lap || r.bestLap < best.lap) { best.lap = r.bestLap; rec += '<div class="rec">Nieuw record: snelste ronde!</div>'; }
   saveBest(trackId, best);
+  // niveau aanpassen: winnen = moeilijker, buiten de top 3 = makkelijker
+  const old = level;
+  if (r.rank === 1) level = Math.min(MAX_LEVEL, level + 1);
+  else if (r.rank > 3) level = Math.max(MIN_LEVEL, level - 1);
+  store.set('level', level);
+  const lvTxt = level > old ? `<div class="lvl up">Volgende race: niveau ${level} ⬆ moeilijker!</div>`
+    : level < old ? `<div class="lvl">Volgende race: niveau ${level} ⬇ iets makkelijker</div>`
+    : `<div class="lvl">Niveau ${level}${level === MAX_LEVEL && r.rank === 1 ? ' (het allermoeilijkste!)' : ''}</div>`;
+  const perf = gfx.checkPerformance(); // haperde het? dan beeld een stand lager
+  let perfTxt = '';
+  if (perf) { store.set('quality', perf); perfTxt = `<div class="lvl">Beeld op ${gfx.QUALITY_LABEL[perf]} gezet, dan loopt het soepeler</div>`; pendingQuality = perf; }
   const medal = ['', ' 🏆', ' 🥈', ' 🥉'][r.rank] || '';
   const place = `${r.rank}e${medal}`;
   $('resTitle').textContent = r.rank === 1 ? 'Je hebt gewonnen!' : `Je werd ${r.rank}e`;
   $('resBody').innerHTML = `<div class="place">${place}</div>
     <div>Tijd: <b>${fmt(r.player.time)}</b></div>
     <div>Snelste ronde: <b>${fmt(r.bestLap)}</b></div>
-    <div>Takedowns: <b>${r.takedowns}</b></div>${rec}`;
+    <div>Takedowns: <b>${r.takedowns}</b></div>${rec}${lvTxt}${perfTxt}`;
   $('result').hidden = false;
 }
 
@@ -543,7 +589,15 @@ function flash(txt) {
 }
 
 // ---------- schermen ----------
+let pendingQuality = null;
+function applyPendingQuality() {
+  if (!pendingQuality) return;
+  gfx.setQuality(pendingQuality, scene, camera);
+  pendingQuality = null;
+  buildWorld(trackId); buildGarage(); showQuality();
+}
 function setMode(m) {
+  if (m !== 'race') applyPendingQuality();
   mode = m;
   $('menu').hidden = m !== 'menu';
   $('garage').hidden = m !== 'garage';
@@ -613,7 +667,7 @@ $('btnRandom').addEventListener('click', () => { look = randomLook(); store.set(
 $('btnPause').addEventListener('click', togglePause);
 $('btnResume').addEventListener('click', togglePause);
 $('btnQuit').addEventListener('click', () => setMode('menu'));
-$('btnAgain').addEventListener('click', startRace);
+$('btnAgain').addEventListener('click', () => { applyPendingQuality(); startRace(); });
 $('btnToMenu').addEventListener('click', () => setMode('menu'));
 $('btnMute').addEventListener('click', toggleMute);
 $('btnMute2').addEventListener('click', toggleMute);
@@ -657,6 +711,7 @@ function showPicker() {
     b.addEventListener('click', () => { $('pick').hidden = true; goFullscreen(); startRace(def.id); });
     el.appendChild(b);
   });
+  $('pickLevel').textContent = `Niveau ${level} van ${MAX_LEVEL} · de tegenstanders rijden even snel als jouw snelste ronde`;
   $('pick').hidden = false;
 }
 
@@ -674,9 +729,10 @@ showQuality();
 
 // ---------- hoofdlus ----------
 let last = performance.now();
+let last0 = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
+  last0 = last; last = now;
   if (mode === 'garage') {
     if (gCar) gCar.rotation.y += dt * 0.7;
     camera.position.set(3.2, 4.2, 11); camera.lookAt(3.2, 0.6, 0);
@@ -685,7 +741,7 @@ function frame(now) {
   } else {
     let blur = 0;
     if (mode === 'race' && race) {
-      if (!paused) updateRace(dt);
+      if (!paused) { updateRace(dt); gfx.adapt((now - last0) / 1000); }
       const p = race.player;
       blur = p.boostT > 0 ? 1 : Math.max(0, p.v / MAX - 0.9) * 2;
     } else { if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); } updateMenuCam(dt); }
@@ -700,4 +756,4 @@ setMode('menu');
 requestAnimationFrame(frame);
 
 // voor tests en screenshots
-window.TT = { autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };
+window.TT = { setLevel: l => { level = l; }, clearRecords: () => { store.set('bestPerTrack', {}); store.set('best', {}); }, get level() { return level; }, autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };

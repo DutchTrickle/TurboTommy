@@ -18,7 +18,7 @@ async def main():
         await pg.click('#btnGarage'); await pg.wait_for_timeout(1500)
         await shot('2-garage')
         await pg.click('#btnGarageDone')
-        await pg.evaluate('TT.showPicker()'); await pg.wait_for_timeout(600)
+        await pg.evaluate('TT.setLevel(5); TT.showPicker()'); await pg.wait_for_timeout(600)
         await shot('3-kies-circuit')
         await pg.evaluate('document.getElementById("pick").hidden=true; TT.autopilot="knoppen"; TT.startRace("tommy"); TT.step(1/60, 60*4.6)'); await pg.wait_for_timeout(1500)
         await shot('4-tommy-start')

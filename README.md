@@ -3,7 +3,7 @@
 Futuristisch racespel voor de tablet, gemaakt door Tommy (8) en papa, samen met AI.
 Waar we heen willen: F1 meets F-Zero meets Burnout. Met upgrades word je op den duur een halve straaljager die tegenstanders uitschakelt met raketten. We beginnen simpel.
 
-![Racen](docs/screenshots/v0.4/5-tommy-bocht.png)
+![Racen](docs/screenshots/v0.5/5-tommy-bocht.png)
 
 ## Spelen
 
@@ -15,7 +15,8 @@ Speel op **https://dutchtrickle.github.io/TurboTommy/** (Chrome op de tablet), t
 - Houd je bij hoge snelheid lang een kant vast, dan ga je **driften**. Drift je lang genoeg, dan krijg je een drift boost.
 - Ram tegenstanders opzij tegen de muur of knal er hard op voor een **takedown**.
 - 2 circuits: **Circuit Tommy** (getekend door Tommy zelf) en **De Achtbaan** (met brug). 3 ronden tegen 7 computerauto's.
-- In het menu: geluid aan/uit en beeld *Super*, *Mooi* of *Snel* (kies *Snel* als het hapert). Je beste tijden worden bewaard.
+- **Niveau 1 t/m 10:** winnen = moeilijker, buiten de top 3 = makkelijker. De tegenstanders stemmen hun tempo af op jouw snelste ronde.
+- In het menu: geluid aan/uit en beeld *Super*, *Mooi* (standaard) of *Snel*. Hapert het, dan schakelt het spel zelf terug. Je beste tijden worden bewaard.
 - In de **Garage** stel je je eigen racewagen samen: vorm, kleur, tweede kleur, patroon en neongloed. Of tik op *Verras me*.
 
 ## Hoe ons spel groeit
@@ -31,5 +32,5 @@ Elke versie met screenshots staat in het [logboek](docs/LOGBOEK.md).
 - `src/main.js`: menu, garage, race, besturing, driften, takedowns, computerauto's, camera.
 - `src/audio.js`: alle geluiden, live gemaakt met de Web Audio API (geen geluidsbestanden).
 - `vendor/`: three.js en een paar add-ons (lucht, nabewerking), MIT-licentie.
-- `test/screenshots.py`: maakt de screenshots voor het logboek. `test/balance.py`: kijkt of het spel niet te makkelijk of te moeilijk is.
+- `test/screenshots.py`: maakt de screenshots voor het logboek. `test/balance.py`: kijkt of het spel niet te makkelijk of te moeilijk is. `test/niveaus.py`: speelt races achter elkaar om het meegroeiende niveau te testen.
 - Online via GitHub Pages, automatisch vanaf `main`. (`wrangler.jsonc` staat klaar voor Cloudflare.)

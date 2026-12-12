@@ -29,6 +29,9 @@
   .tds:empty { display: none; }
   .tds { position: absolute; top: 74px; right: 16px; }
   .opts2 { display: flex; gap: 12px; }
+  .lvlbadge { background: #ffe600; color: #2a0a4a; font-weight: 900; border-radius: 14px; padding: 4px 14px; font-size: 20px; }
+  .overlay .lvl { margin-top: 6px; font-size: 20px; opacity: .9; }
+  .overlay .lvl.up { color: #ffe600; font-weight: 800; opacity: 1; }
   #cards { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
   .card { background: #1b1140ee; border: 4px solid #ffffff33; border-radius: 22px; padding: 14px 18px 16px; width: 340px; text-align: center; box-shadow: 0 8px 0 #0006; }
   .card.last { border-color: #ffe600; }
@@ -96,6 +99,7 @@
 
 <div id="pick" class="overlay" hidden>
   <h2>Kies je circuit</h2>
+  <div class="lvlbadge" id="pickLevel"></div>
   <div id="cards"></div>
   <button class="mute" id="btnPickBack">◀ Terug</button>
 </div>

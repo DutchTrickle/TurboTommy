@@ -10,7 +10,8 @@ import { OutputPass } from '../vendor/addons/postprocessing/OutputPass.js';
 
 export const QUALITIES = ['super', 'mooi', 'snel'];
 export const QUALITY_LABEL = { super: 'Super', mooi: 'Mooi', snel: 'Snel' };
-export let quality = 'super';
+export let quality = 'mooi';
+let resScale = 1, basePR = 1;
 
 export const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 38), THREE.MathUtils.degToRad(215));
 
@@ -122,7 +123,9 @@ export function followSun(sun, x, y, z) {
 export function setQuality(q, scene, camera) {
   quality = QUALITIES.includes(q) ? q : 'super';
   const dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(quality === 'super' ? Math.min(dpr, 2) : quality === 'mooi' ? Math.min(dpr, 1.5) : 1);
+  basePR = quality === 'super' ? Math.min(dpr, 2) : quality === 'mooi' ? Math.min(dpr, 1.5) : 1;
+  resScale = 1; perf.lowSecs = 0;
+  renderer.setPixelRatio(basePR);
   renderer.shadowMap.enabled = quality !== 'snel';
   renderer.toneMapping = quality === 'snel' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = quality === 'snel' ? 1 : EXPOSURE;
@@ -141,6 +144,32 @@ export function setQuality(q, scene, camera) {
     composer.addPass(new OutputPass());
   }
   resize(camera);
+}
+
+// ---- automatisch aanpassen als het hapert ----
+// Tijdens de race: resolutie omlaag (tot 60%) als de framerate zakt, weer omhoog als er ruimte is.
+// Blijft het daarna nog haperen, dan adviseert checkPerformance() een lagere beeldstand.
+const perf = { t: 0, frames: 0, lowSecs: 0, camera: null };
+export function adapt(frameDt) {
+  if (!(frameDt > 0) || frameDt > 0.5) return; // tab weg geweest e.d.
+  perf.t += frameDt; perf.frames++;
+  if (perf.t < 1) return;
+  const fps = perf.frames / perf.t;
+  perf.t = 0; perf.frames = 0;
+  let s = resScale;
+  if (fps < 45 && s > 0.6) s = Math.max(0.6, s - 0.1);
+  else if (fps > 57 && s < 1) s = Math.min(1, s + 0.05);
+  if (fps < 40 && resScale <= 0.6) perf.lowSecs++;
+  if (s !== resScale) {
+    resScale = s;
+    renderer.setPixelRatio(Math.max(0.5, basePR * s));
+    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(window.innerWidth, window.innerHeight); }
+  }
+}
+export function checkPerformance() {
+  const tooSlow = perf.lowSecs >= 8 && quality !== 'snel';
+  perf.lowSecs = 0;
+  return tooSlow ? QUALITIES[QUALITIES.indexOf(quality) + 1] : null;
 }
 
 export const environment = () => (quality === 'snel' ? null : envTex);

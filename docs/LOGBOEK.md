@@ -2,6 +2,23 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.5: moeilijkheid die meegroeit (12 december 2026)
+
+*Super* bleek te zwaar voor Tommy's tablet. En winnen moet steeds een beetje lastiger worden.
+
+- **Niveau 1 t/m 10:** win je, dan gaat het niveau omhoog. Eindig je buiten de top 3, dan gaat het omlaag. Op plek 2 of 3 blijft het gelijk. Je ziet het niveau bij *Kies je circuit* en na elke race
+- **Tegenstanders rijden even snel als jij:** de snelste tegenstander mikt op jouw snelste ronde op dat circuit. Op niveau 4 rijdt hij een goede gewone ronde van jou, en elk niveau verschilt 2%. Word je sneller, dan worden zij ook sneller. (Eerste race op een circuit, nog zonder record: alleen het niveau telt.)
+- **Beeld standaard op *Mooi*** (ook als het op *Super* stond)
+- **Beeld past zich vanzelf aan:** hapert het tijdens de race, dan gaat de resolutie omlaag. Hapert het daarna nog steeds, dan zet het spel na de race het beeld zelf een stand lager
+
+In de test (`test/niveaus.py`) klimt een goede speler elk paar races een niveau. Een slordige speler schommelt rond niveau 3 tot 5 tussen winnen en verliezen.
+
+| Kies je circuit (met niveau) | Na de race |
+|---|---|
+| ![Kiezen](screenshots/v0.5/3-kies-circuit.png) | ![Finish](screenshots/v0.5/8-finish.png) |
+
+![Racen op Mooi](screenshots/v0.5/5-tommy-bocht.png)
+
 ## v0.4: Super-beeld en De Achtbaan (12 december 2026)
 
 Papa vond het meer F1GP-niveau dan een spel uit 2026. Daarom een grote grafische stap, plus een tweede circuit.
