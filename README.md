@@ -7,7 +7,7 @@ Waar we heen willen: F1 meets F-Zero meets Burnout. Met upgrades word je op den 
 
 ## Spelen
 
-Open de website in Chrome op de tablet en tik op **RACEN!**. Tip: in Chrome via ⋮ > *Toevoegen aan startscherm*, dan staat hij als app tussen de andere apps.
+Speel op **https://dutchtrickle.github.io/TurboTommy/** (Chrome op de tablet) en tik op **RACEN!**. Tip: in Chrome via ⋮ > *Toevoegen aan startscherm*, dan staat hij als app tussen de andere apps.
 
 - Gas geven gaat vanzelf.
 - Linkerkant van het scherm vasthouden = naar links, rechterkant = naar rechts. Op een computer: pijltjes of A/D.
