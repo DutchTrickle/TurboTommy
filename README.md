@@ -9,7 +9,7 @@ Waar we heen willen: F1 meets F-Zero meets Burnout. Met upgrades word je op den 
 
 Speel op **https://dutchtrickle.github.io/TurboTommy/** (Chrome op de tablet), tik op **RACEN!** en kies een circuit. Tip: in Chrome via ⋮ > *Toevoegen aan startscherm*, dan staat hij als app tussen de andere apps.
 
-- **v0.7** toont je eigen bolide op het startscherm. Tik op *Bekijk de straaljager* voor een voorproefje.
+- **v0.8 Endurance** toont je eigen bolide op het startscherm. Tik op *Bekijk de straaljager* voor een voorproefje. Probeer een koptelefoon om te horen aan welke kant de andere auto’s rijden.
 - **Combo** — pak binnen zeven seconden na een stunt opnieuw een boost, turboring, driftboost, straaljager of takedown. Het balkje laat zien hoeveel tijd je hebt. Je langste reeks wordt per circuit bewaard bij de finish.
 - Gas geven gaat vanzelf.
 - Linkerkant van het scherm vasthouden = naar links, rechterkant = naar rechts. Op een computer: pijltjes of A/D.
@@ -30,6 +30,7 @@ Elke versie met screenshots staat in het [logboek](docs/LOGBOEK.md).
 
 - Gewone webpagina met [three.js](https://threejs.org) (3D). Geen build-stap: `index.html` openen via een webserver is genoeg (`python3 -m http.server`).
 - `src/track.js`: de circuits (controlepunten, met hoogte) en de 3D-wereld eromheen: weg, brug, tribunes, publiek, bomen, heuvels.
+- `src/forest.js` en `assets/forest.png` voor bomen en lokale mist. Op *Snel* vervallen de mistvolumes en boomschaduwen.
 - `src/gfx.js`: beeldkwaliteit, lucht, licht, schaduwen, reflecties en nabewerking (gloed, bewegingsonscherpte).
 - `src/car.js`: de bolide en straaljager met gedeelde 3D-geometrie, plus de garage-opties.
 - `src/main.js`: menu, garage, race, besturing, driften, takedowns, computerauto's, camera.

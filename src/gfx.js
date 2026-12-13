@@ -43,10 +43,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 let composer = null, bloom = null, blurPass = null, renderPass = null;
 let envTex = null;
-const sunLight = new THREE.DirectionalLight(0xfff1d6, 5.0);
-const hemi = new THREE.HemisphereLight(0xbcd8ff, 0x4f6b35, 1.2);
+const sunLight = new THREE.DirectionalLight(0xffe6c6, 4.7);
+const hemi = new THREE.HemisphereLight(0xd8e7ff, 0x625e55, 1.64);
 export const EXPOSURE = 0.5;
-export const ENV_INTENSITY = 0.4;
+export const ENV_INTENSITY = 0.72;
 
 // Snelheids-blur: trekt het beeld vanuit het midden uit elkaar bij boost
 const RadialBlurShader = {
@@ -90,11 +90,18 @@ function makeEnv() {
   sky.material.uniforms.showSunDisc.value = 0;
   s.add(sky);
   // grond in de reflectie: groen-grijs vlak
-  const g = new THREE.Mesh(new THREE.CircleGeometry(4000, 16), new THREE.MeshBasicMaterial({ color: 0x40552e }));
+  const g = new THREE.Mesh(new THREE.CircleGeometry(4000, 16), new THREE.MeshBasicMaterial({ color: 0x353942 }));
   g.rotation.x = -Math.PI / 2; g.position.y = -10;
   s.add(g);
+  // Lange heldere reflecties tekenen de bolling van de carrosserie af.
+  for(const sign of [-1,1]){
+    const panel=new THREE.Mesh(new THREE.PlaneGeometry(130,9),
+      new THREE.MeshBasicMaterial({color:new THREE.Color(6,7,8),side:THREE.DoubleSide}));
+    panel.position.set(45*sign,17,0);panel.lookAt(0,0,0);s.add(panel);
+  }
   const rt = pmrem.fromScene(s, 0, 1, 10000);
   pmrem.dispose();
+  s.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   return rt.texture;
 }
 

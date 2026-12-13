@@ -1,7 +1,8 @@
+import { forest } from './forest.js';
 // Circuits: een gesloten lijn door controlepunten [x, z] of [x, z, hoogte] in meters,
 // plus de hele 3D-wereld eromheen.
 import * as THREE from '../vendor/three.module.js';
-import { mat, canvasTex, normalFromHeight, speckle, quality } from './gfx.js';
+import { mat, canvasTex, normalFromHeight, speckle, quality } from './gfx.js?v=08';
 
 // zachte ruis voor heuvels
 function hash(x, z) { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -763,8 +764,16 @@ export function buildTrackMesh(tr) {
     g.add(new THREE.Mesh(peaks,mat('std',{vertexColors:true,flatShading:true,side:THREE.DoubleSide})));
   }
   const extra = { update: null };
+  const roadside=[];
+  for(const side of [-1,1]) for(let s=0;s<tr.length;s+=7+rand()*7){
+    const p=tr.at(s,side*(halfW+9+rand()*13));
+    const h=terrainH(p.x,p.z);
+    if(tr.dist(p.x,p.z)<halfW+7 || (island && (h<1 || h>42))) continue;
+    if(standParts.some(sp=>(sp.position.x-p.x)**2+(sp.position.z-p.z)**2<45**2)) continue;
+    roadside.push([p.x,h,p.z,.8+rand()*.8]);
+  }
   if (!island) {
-  // ---- bomen: kruinen van meerdere bollen ----
+  // ---- bos op de heuvels ----
   const trees = [];
   const maxTrees = quality === 'super' ? 600 : quality === 'mooi' ? 400 : 220;
   for (let tries = 0; tries < 15000 && trees.length < maxTrees; tries++) {
@@ -774,25 +783,7 @@ export function buildTrackMesh(tr) {
     if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 65 ** 2)) continue;
     trees.push([x, terrainH(x, z), z, 0.7 + rand() * 0.9]);
   }
-  const blob = (r, x, y, z) => { const s = new THREE.IcosahedronGeometry(r, 1); s.translate(x, y, z); return s; };
-  const crownGeo = mergeGeos([blob(2.7, 0, 6.3, 0), blob(2.1, 1.6, 5.4, 0.6), blob(2.1, -1.4, 5.6, -0.5), blob(1.9, 0.1, 7.7, -0.3)]);
-  {
-    // zachte normalen vanaf het midden van de kruin (ziet er boller uit)
-    const pa = crownGeo.attributes.position, na = crownGeo.attributes.normal;
-    for (let i = 0; i < pa.count; i++) { const vx = pa.getX(i), vy = pa.getY(i) - 6.2, vz = pa.getZ(i); const l = Math.hypot(vx, vy, vz) || 1; na.setXYZ(i, vx / l, vy / l, vz / l); }
-  }
-  const trunkGeo = new THREE.CylinderGeometry(0.3, 0.5, 5, 10); trunkGeo.translate(0, 2.5, 0);
-  const crowns = new THREE.InstancedMesh(crownGeo, mat('std', { roughness: 0.9 }), trees.length);
-  const trunks = new THREE.InstancedMesh(trunkGeo, mat('std', { color: 0x6b4226, roughness: 1 }), trees.length);
-  const greens = [0x2e7d32, 0x3f9142, 0x256b2c, 0x5aa846, 0x4b8f3a, 0x6aa84f];
-  trees.forEach(([x, y, z, s], i) => {
-    qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rand() * 6.28);
-    m4b.compose(pv.set(x, y - 0.2, z), qq, sv.set(s, s * (0.85 + rand() * 0.5), s));
-    crowns.setMatrixAt(i, m4b); trunks.setMatrixAt(i, m4b);
-    crowns.setColorAt(i, new THREE.Color(greens[Math.floor(rand() * greens.length)]));
-  });
-  // bomen staan ver van de weg: geen schaduw nodig (scheelt veel rekenwerk)
-  g.add(crowns, trunks);
+  forest(g,tr,trees.concat(roadside),rand);
 
   } else {
     // ---- zee ----
@@ -820,30 +811,7 @@ export function buildTrackMesh(tr) {
       if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 55 ** 2)) continue;
       palms.push([x, h, z, 0.8 + rand() * 0.5, rand() * 6.28, 0.15 + rand() * 0.25]);
     }
-    // stam: gebogen buis van segmenten
-    const trunkPts = [];
-    for (let k = 0; k <= 8; k++) { const t = k / 8; trunkPts.push(new THREE.Vector3(t * t * 2.2, t * 9, 0)); }
-    const trunkGeo2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 10, 0.28, 7, false);
-    // bladeren: 7 hangende bladen van kleine strookjes
-    const leafParts = [];
-    for (let k = 0; k < 7; k++) {
-      const lg = new THREE.PlaneGeometry(4.2, 0.9, 6, 1);
-      const lp = lg.attributes.position;
-      for (let i = 0; i < lp.count; i++) { const x = lp.getX(i) + 2.1; lp.setX(i, x); lp.setY(i, lp.getY(i) * (1 - x / 4.6)); lp.setZ(i, -0.12 * x * x); }
-      lg.rotateX(-Math.PI / 2); lg.rotateZ(-0.25); lg.rotateY(k * Math.PI * 2 / 7 + 0.3);
-      lg.translate(2.2, 9, 0);
-      leafParts.push(lg);
-    }
-    const leafGeo = mergeGeos(leafParts);
-    const trunkM = new THREE.InstancedMesh(trunkGeo2, mat('std', { color: 0x8a6a45, roughness: 1 }), palms.length);
-    const leafM = new THREE.InstancedMesh(leafGeo, mat('std', { color: 0x3c9a3a, roughness: 0.8, side: THREE.DoubleSide }), palms.length);
-    palms.forEach(([x, y, z, sc, rot], i) => {
-      qq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-      m4b.compose(pv.set(x, y - 0.2, z), qq, sv.set(sc, sc, sc));
-      trunkM.setMatrixAt(i, m4b); leafM.setMatrixAt(i, m4b);
-      leafM.setColorAt(i, new THREE.Color().setHSL(0.27 + rand() * 0.06, 0.55, 0.32 + rand() * 0.1));
-    });
-    g.add(trunkM, leafM);
+    forest(g,tr,palms.concat(roadside),rand);
     // ---- rotsblokken op de helling ----
     const rocks = [];
     for (let tries = 0; tries < 4000 && rocks.length < 160; tries++) {

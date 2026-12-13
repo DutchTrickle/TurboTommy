@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=071';
-import * as gfx from './gfx.js';
-import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=071';
-import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=071';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=08';
+import * as gfx from './gfx.js?v=08';
+import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=08';
+import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=08';
 
-export const VERSION = '0.7.1';
+export const VERSION = '0.8';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -43,9 +43,10 @@ function buildWorld(id) {
   const fogCol = new THREE.Color(0xbfd6ee);
   scene.background = fogCol.clone();
   if (gfx.quality !== 'snel') fogCol.multiplyScalar(1.7); // nevel even fel als de horizon (na belichting)
-  scene.fog = new THREE.Fog(fogCol, 600, 3800);
+  scene.fog = new THREE.Fog(fogCol, 110, 2280);
   scene.environment = gfx.environment();
   scene.environmentIntensity = gfx.ENV_INTENSITY;
+  sky=null;
   if (gfx.quality !== 'snel') { sky = gfx.makeSky(); scene.add(sky); scene.background = null; }
   sun = gfx.addLights(scene);
   trackMesh = buildTrackMesh(track);
@@ -60,9 +61,11 @@ function buildGarage() {
   gScene = new THREE.Scene();
   gScene.background = studio();
   gScene.environment = gfx.environment();
-  gScene.environmentIntensity = gfx.ENV_INTENSITY * 0.5;
+  gScene.environmentIntensity = gfx.ENV_INTENSITY * 1.33;
   const gs = gfx.addLights(gScene);
   gScene.children.forEach(o => { if (o.isHemisphereLight) { o.intensity *= 0.5; o.color.set(0xffffff); } });
+  const rim=new THREE.DirectionalLight(0xbdeaff,2.4);
+  rim.position.set(3,5,4);gScene.add(rim);
   gs.castShadow = gfx.quality !== 'snel';
   const podium = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.3, 0.4, 64), gfx.mat('metal', { color: 0x18283c, roughness: 0.25, metalness: 0.4 }));
   podium.position.y = -0.2; podium.receiveShadow = true;
@@ -700,15 +703,15 @@ function updateRace(dt) {
   }
   trackMesh.crowdTime.value += dt;
   trackMesh.crowdExcite.value = Math.max(0.25, trackMesh.crowdExcite.value - dt * 0.3);
-  updateEngine(Math.min(1.3, p.v / MAX), p.drifting ? 1 : 0, true, p.boostT > 0, trackMesh.crowdExcite.value - 0.25);
+  updateEngine(Math.min(1.3, p.v / MAX), p.drifting ? 1 : 0, true, p.boostT > 0, trackMesh.crowdExcite.value - 0.25, r);
 
   // camera achter de auto: volgt de rijrichting (zo zie je de drift), afstand blijft gelijk
   camH = camSnap ? p.vh : camH + wrapAng(p.vh - camH) * Math.min(1, dt * 5);
   const dir = new THREE.Vector3(Math.sin(camH), 0, Math.cos(camH));
   const back = 8.5 + p.v * 0.02 + 2.3*Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
   camY = camSnap ? p.y : camY + (p.y - camY) * Math.min(1, dt * 6);
-  camPos.set(p.x, camY + 3.4, p.z).addScaledVector(dir, -back);
-  camLook.set(p.x, camY + 1.2, p.z).addScaledVector(dir, 7);
+  camPos.set(p.x, camY + 3.03, p.z).addScaledVector(dir, -back);
+  camLook.set(p.x, camY + 1.16, p.z).addScaledVector(dir, 7);
   gfx.followSun(sun, p.x, p.y, p.z);
   camSnap = false;
   camera.position.copy(camPos);
@@ -895,10 +898,10 @@ function showcase(dt) {
   displayJet(gCar.userData,previewJet);
   gCar.position.y=previewJet ? .46+.09*Math.sin(menuT*2) : 0;
   const w=innerWidth,h=innerHeight, wide=w/h>1.18;
-  const dist=(previewJet?11.6:7.85)*Math.max(1,(wide?1.52:1.04)*h/w);
+  const dist=(previewJet?11.6:7.85)*Math.max(1,(wide?1.52:1.23)*h/w);
   camera.position.set(0,1+dist*.30,dist); camera.lookAt(0,.82,0);
   camera.fov=43;
-  camera.setViewOffset(w,h,wide?-.204*w:0,wide?-.03*h:-.068*h,w,h);
+  camera.setViewOffset(w,h,wide?-.204*w:0,wide?-.03*h:-.005*h,w,h);
   gfx.render(gScene,camera);
   camera.clearViewOffset();
 }

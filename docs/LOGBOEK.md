@@ -2,6 +2,18 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.8 — Endurance (13 december 2026)
+
+De TT–08 is nu een gesloten endurance-prototype. De drie garagekeuzes bepalen de spoorbreedte, neus en daklijn. Het vliegtuig draagt ook je patroon. Langs de baan staan eiken, berken, sparren en op het eiland palmen. Luister bij het wegrijden naar de schakelmomenten en naar de auto naast je.
+
+### Voor de volgende ontwikkelaar
+
+- `src/car.js` bouwt de vormen uit doorsneden (loft). De koepel, wielkasten, lichtsignatuur, diffuser en turbinebehuizing hebben hun eigen geometrie. Eén geometrieset per chassis, één voor het vliegtuig. De fysieke afmetingen voor botsingen blijven gelijk.
+- `assets/forest.png` is een voor dit spel gegenereerde transparante atlas (1254 × 1254, circa 2,45 MB). `src/forest.js` gebruikt twee gekruiste vlakken per boom en instancing per soort. Op Mooi en Super krijgt het bos schaduw. De shader integreert de dichtheid van mist in lokale ellipsoïden langs de weg. Dit is een benadering met dieptetest op het voorvlak. Geen volledige lichtverstrooiing of dynamische occlusie binnen de nevel. Snel slaat deze volumes over.
+- `src/gfx.js` voegt twee lichtpanelen toe aan de reflectiekaart. Houd de versie van deze import in alle modules gelijk, anders ontstaan twee renderers.
+- `src/audio.js` synthetiseert twee cilinderbanken, zeven virtuele versnellingen, reflecties, rijwind, bandenslip, turbine en de twee dichtstbijzijnde rivalen in stereo met Dopplerverschuiving. Geen opnames. De virtuele versnellingen veranderen de acceleratie niet.
+- Test in Node met echte Three.js-geometrie en vervangende DOM, Web Audio en renderer. Autopilot haalde de finish op alle banen, inclusief vliegtuig en terug. Eén steekproef per baan op Mooi gaf 598k–748k driehoeken inclusief instancing, vóór frustum culling en zonder schaduwpass. Test op de Tab A9 blijft nodig voor FPS en geluid. De lokale Chromium-screenshotrunner startte niet.
+
 ## v0.7 — TT–08 (13 december 2026)
 
 Tik in de werkplaats op **Bekijk de straaljager**. Je ziet meteen hoe je eigen kleuren op de vleugels staan. Probeer daarna op Circuit Tommy een combo van vijf te halen!

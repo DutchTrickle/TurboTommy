@@ -1,6 +1,6 @@
 // Racewagen: gladde vormen (profielen die worden uitgetrokken), plus de keuzes voor de garage.
 import * as THREE from '../vendor/three.module.js';
-import { mat, quality } from './gfx.js';
+import { mat, quality } from './gfx.js?v=08';
 
 export const COLORS = [
   '#ff1e3c', '#ff7a00', '#ffd400', '#7bea00', '#00c853', '#00e5ff', '#1e88ff', '#3d2bff',
@@ -65,30 +65,6 @@ function patternTexture(pattern, c1, c2) {
 
 // ---- geometrie-hulpjes ----
 
-// Zijprofiel (punten [z, y]) uittrekken over de breedte, met afgeronde randen.
-// taper(z) geeft per lengtepositie hoe breed (0..1) het moet zijn.
-function profileBody(pts, width, taper, bevel = 0.08, curveSegs = 6) {
-  const shape = new THREE.Shape();
-  shape.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) {
-    const p = pts[i];
-    if (p.length === 4) shape.quadraticCurveTo(p[2], p[3], p[0], p[1]); // [z, y, controlZ, controlY]
-    else shape.lineTo(p[0], p[1]);
-  }
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: curveSegs, steps: 1,
-  });
-  geo.translate(0, 0, -(width - bevel * 2) / 2);
-  // shape-x = lengte (z), shape-y = hoogte, extrude = breedte -> draaien zodat breedte = x en lengte = z
-  geo.rotateY(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (taper ? taper(pos.getZ(i)) : 1));
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Voegt geometrieën samen tot één (minder tekenwerk = sneller op de tablet)
 function merge(geos) {
   const parts = geos.map(g => (g.index ? g.toNonIndexed() : g));
   let n = 0;
@@ -120,114 +96,89 @@ const at = (g, x, y, z, rx = 0, ry = 0, rz = 0, s = null) => {
   return g.applyMatrix4(m);
 };
 
-function roundedPlate(w, h, d, r) {
-  // plaatje met afgeronde voor- en achterkant (vleugel)
-  const s = new THREE.Shape();
-  s.moveTo(-d / 2 + r, -h / 2); s.lineTo(d / 2 - r, -h / 2); s.quadraticCurveTo(d / 2, -h / 2, d / 2, 0); s.quadraticCurveTo(d / 2, h / 2, d / 2 - r, h / 2);
-  s.lineTo(-d / 2 + r, h / 2); s.quadraticCurveTo(-d / 2, h / 2, -d / 2, 0); s.quadraticCurveTo(-d / 2, -h / 2, -d / 2 + r, -h / 2);
-  const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false, curveSegments: 4 });
-  g.translate(0, 0, -w / 2);
-  g.rotateY(Math.PI / 2); // breedte langs x, diepte langs z
-  return g;
+// Doorsneden: z, halve breedte, onder- en bovenkant. Gesloten superellipsen.
+// +Z is voor. De afgeleiden delen normalen, behalve op de eindvlakken.
+function loft(rows, power=.65, offset=0) {
+  const pos=[], idx=[], n=32;
+  const curve=x=>Math.sign(x)*Math.pow(Math.abs(x),power);
+  rows.forEach(([z,w,b,t],j)=>{
+    for(let i=0;i<n;i++){
+      const a=i*2*Math.PI/n;
+      pos.push(offset+w*curve(Math.cos(a)),(t+b+(t-b)*curve(Math.sin(a)))/2,z);
+      const k=j*n+i,l=j*n+(i+1)%n;
+      if(j)idx.push(k-n,l-n,k,k,l-n,l);
+    }
+  });
+  const end=(rows.length-1)*n;
+  for(let i=1;i<n-1;i++)idx.push(0,i+1,i,end,end+i,end+i+1);
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setIndex(idx);geo.computeVertexNormals();return geo;
 }
-
-const SHAPES = {
-  pijl: { len: 1.0, nose: 1.15, pod: 0.36, wheel: 0.42, w: 1.95, wing: 1.0 },
-  bolide: { len: 1.0, nose: 1.0, pod: 0.48, wheel: 0.46, w: 2.05, wing: 1.1 },
-  beest: { len: 0.95, nose: 0.85, pod: 0.66, wheel: 0.54, w: 2.35, wing: 1.25 },
-};
-
-const geoCache = new Map();
-function carGeometry(shapeId) {
-  if (geoCache.has(shapeId)) return geoCache.get(shapeId);
-  const d = SHAPES[shapeId] || SHAPES.bolide;
-  const L = d.len, N = d.nose;
-  const tipZ = 1.2 + 1.7 * N;
-  // romp + neus in één profiel: [z, y] of [z, y, cz, cy] voor een bocht
-  const body = profileBody([
-    [-1.9 * L, 0.28], [-1.9 * L, 0.62], [-0.9, 1.02, -1.5, 0.95], [-0.15, 0.86, -0.4, 1.08],
-    [0.9, 0.72, 0.3, 0.72], [tipZ, 0.4, 1.9, 0.68], [tipZ + 0.12, 0.3, tipZ + 0.14, 0.38], [0.6, 0.18, tipZ - 0.4, 0.18],
-  ], 0.86, z => (z > 0.9 ? 1 - 0.62 * Math.min(1, (z - 0.9) / (tipZ - 0.9)) : z < -1.2 ? 1 - 0.2 * Math.min(1, (-1.2 - z) / 0.7) : 1), 0.1, 8);
-  // zijbakken
-  const podShape = [[-1.2 * L, 0.28], [-1.2 * L, 0.5], [0.35, 0.72, -0.4, 0.75], [0.6, 0.45, 0.62, 0.7], [0.4, 0.22, 0.62, 0.22]];
-  const podL = profileBody(podShape, d.pod, z => (z < -0.6 ? 0.65 + 0.35 * (z + 1.2 * L) / (1.2 * L - 0.6) : 1), 0.08);
-  const podR = podL.clone();
-  at(podL, 0.43 + d.pod / 2, 0, -0.35); at(podR, -0.43 - d.pod / 2, 0, -0.35);
-  const paintGeo = planarUV(merge([body, podL, podR]), 2.0, -1.9, tipZ + 0.2);
-
-  // tweede kleur: vleugels + eindplaten
-  const fz = tipZ - 0.25;
-  const fw = at(roundedPlate(d.w, 0.07, 0.62, 0.03), 0, 0.22, fz);
-  const fw2 = at(roundedPlate(d.w * 0.85, 0.05, 0.32, 0.02), 0, 0.33, fz - 0.15, -0.25);
-  const rz = -1.95 * L;
-  const rw = at(roundedPlate(1.75 * d.wing, 0.09, 0.62, 0.04), 0, 1.42, rz, 0.12);
-  const rw2 = at(roundedPlate(1.75 * d.wing, 0.06, 0.32, 0.02), 0, 1.58, rz - 0.3, 0.35);
-  const secondGeo = merge([fw, fw2, rw, rw2,...[-1,1].map(s=>at(new THREE.SphereGeometry(1,12,8),s*.7,.868,.49,0,0,0,new THREE.Vector3(.15,.077,.083)))]);
-
-  // carbon: eindplaten, steunen, vloer, halo
-  const ep = (x, y, z, h, dz) => at(new THREE.BoxGeometry(0.05, h, dz), x, y, z);
-  const vents = [], lamps = [], steel = [];
-  for (const s of [-1,1]) {
-    const x = s*(.43+d.pod*.5);
-    for(let i=0;i<6;i++) vents.push(at(new THREE.BoxGeometry(d.pod*.71,.035,.063),x,.716-i*.012,-.12-i*.105,.14));
-    vents.push(at(new THREE.BoxGeometry(d.pod*.79,.19,.09),x,.446,.238,.14));
-    for(let i=1;i<=4;i++) vents.push(at(new THREE.BoxGeometry(.035,.18,.65),s*i*.17,.227,rz+.07,.11));
-    steel.push(at(new THREE.CylinderGeometry(.026,.026,.4,8),s*.51,.75,.49,0,0,-s*1.04));
-    lamps.push(at(new THREE.BoxGeometry(.055,.41,.035),s*.875*d.wing,1.35,rz-.54),
-      at(new THREE.BoxGeometry(.48,.04,.04),s*.59,1.53,rz-.46));
-    for(let i=0;i<2;i++) steel.push(at(new THREE.CylinderGeometry(.029,.029,1.01,8),s*.59,.35+i*.19,tipZ-1.49+i*.39,0,s*(i?-.37:.37),Math.PI/2));
+function line(points,r=.02){
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),Math.max(8,points.length*3),r,6,false);
+}
+const box=(x,y,z,w,h,d,rx=0,ry=0,rz=0)=>at(new THREE.BoxGeometry(w,h,d),x,y,z,rx,ry,rz);
+const cache=new Map();
+function prototype(id) {
+  if(cache.has(id))return cache.get(id);
+  const W=id==='beest'?1.14:id==='pijl'? .97:1.04;
+  const nose=id==='pijl'?2.94:id==='beest'?2.45:2.68;
+  const roof=id==='beest'?1.36:1.23;
+  const paint=[], trim=[], carbon=[], glass=[], tail=[], leds=[], steel=[];
+  paint.push(loft([[-2.43,.93,.49,.79],[-2.26,1,.29,.88],[-1.88,.97,.22,.93],
+    [-1.12,.84,.19,.92],[-.62,.83,.16,.85],[.2,.87,.15,.78],[.85,.88,.15,.70],
+    [1.46,.86,.14,.59],[nose-.37,.98,.17,.48],[nose,.72,.24,.397]],.48));
+  glass.push(loft([[-1.62,.42,.76,.93],[-1.08,.56,.71,1.08],[-.58,.63,.63,roof-.025],
+    [-.22,.65,.63,roof],[.15,.63,.63,roof-.04],[.58,.637,.60,1.015],[1.17,.69,.58,.68]],.81));
+  paint.push(loft([[-.84,.46,1.10,roof-.067],[-.49,.5,roof-.055,roof+.017],[-.14,.49,roof-.023,roof+.025],[.1,.46,roof-.07,roof-.004]],.65));
+  carbon.push(loft([[-2.55,1.09,.12,.19],[-2.1,1.17,.1,.18],[.6,1.09,.105,.167],[nose-.19,1.17,.088,.14],[nose+.09,.81,.098,.143]],.36),
+    box(0,.485,-2.445,1.85,.36,.065),box(0,.25,nose-.095,1.71,.19,.12),
+    box(0,1.155,-2.28,2.38*W,.055,.34,-.14));
+  trim.push(box(0,1.203,-2.442,2.39*W,.038,.045),box(0,.144,nose+.085,1.61,.027,.038));
+  for(let k=-4;k<=4;k++)carbon.push(box(k*.206,.23,-2.31,.026,.26,.56,.21));
+  for(const s of [-1,1]){
+    // Hoge schouders boven de wielen en een diep uitgesneden luchtkanaal.
+    const x=s*W*.852;
+    paint.push(loft([[-2.43,.177,.52,.78],[-2.06,.31,.55,.91],[-1.71,.339,.69,1.01],
+      [-1.43,.344,.74,1.02],[-1.13,.328,.6,.94],[-.9,.295,.26,.88],[-.69,.251,.18,.78],
+      [-.51,.18,.18,.53],[-.38,.13,.17,.245]],.54,x),
+      loft([[.24,.15,.165,.29],[.65,.21,.17,.69],[.92,.293,.21,.85],[1.18,.34,.61,.955],
+      [1.52,.343,.76,.991],[1.83,.337,.62,.939],[2.12,.31,.225,.77],[nose-.15,.21,.17,.42],
+      [nose,.083,.19,.32]],.6,x));
+    carbon.push(loft([[-.98,.092,.29,.73],[-.7,.128,.21,.72],[-.1,.116,.18,.57],[.52,.1,.18,.56],[.96,.14,.23,.69]],.52,x),
+      box(x,.185,.04,.47,.121,2.02),box(s*.52,.915,-2.22,.047,.51,.133,.28),
+      box(s*1.17*W,1.127,-2.28,.036,.232,.435,.06));
+    trim.push(line([[s*1.095*W,.18,-.89],[s*1.065*W,.208,-.45],[s*1.06*W,.213,.4],[s*1.075*W,.32,.88]],.033));
+    paint.push(line([[s*.57,.788,.85],[s*.52,1.04,.417],[s*.412,roof-.018,-.133],[s*.44,1.158,-.62],[s*.59,.915,-1.47]],.043));
+    // Verzonken ledkoplampen, lamellen, cameraspiegels.
+    for(let k=0;k<3;k++){
+      const z=2.026+k*.058,y=.85-k*.041;
+      carbon.push(box(x,y,z,.431,.046,.078,.61));
+      leds.push(box(x,y+.014,z+.023,.374,.022,.063,.61));
+    }
+    for(let k=0;k<5;k++)carbon.push(box(x,1.022-.004*k,-1.58-k*.06,.36,.017,.03,-.21));
+    carbon.push(line([[s*.69,.75,.59],[s*.92,.94,.46],[s*1.01,.954,.45]],.027));
+    trim.push(loft([[.31,.082,.92,.99],[.405,.126,.902,1.025],[.584,.031,.939,.979]],.74,s*1.027));
+    tail.push(line([[s*.04,.703,-2.49],[s*.65,.712,-2.49],[s*.94,.762,-2.469],[s*1.006,.67,-2.44],[s*.81,.604,-2.49]],.027));
+    for(let k=0;k<5;k++)tail.push(box(s*(.55+k*.079),.536,-2.484,.025,.076,.018,0,0,.32*s));
+    steel.push(at(new THREE.TorusGeometry(.098,.019,8,24),s*.325,.415,-2.527));
+    carbon.push(at(new THREE.CylinderGeometry(.104,.104,.18,24),s*.325,.415,-2.419,Math.PI/2));
   }
-  const lampGeo = merge(lamps), steelGeo = merge(steel);
-  const carbonGeo = merge([
-    ...vents,
-    ep(d.w / 2, 0.32, fz, 0.32, 0.7), ep(-d.w / 2, 0.32, fz, 0.32, 0.7),
-    ep(0.875 * d.wing, 1.35, rz - 0.1, 0.62, 0.85), ep(-0.875 * d.wing, 1.35, rz - 0.1, 0.62, 0.85),
-    at(new THREE.BoxGeometry(0.08, 0.7, 0.28), 0, 1.05, rz + 0.1),
-    at(new THREE.BoxGeometry(1.7, 0.06, 3.6 * L), 0, 0.17, -0.2),
-    at(new THREE.TorusGeometry(0.42, 0.045, 8, 24, Math.PI), 0, 0.92, 0.25, 0, Math.PI / 2, 0, new THREE.Vector3(1, 0.9, 1.25)),
-    at(new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), 0, 1.0, 0.78, 0.6),
-    // ophanging (wishbones)
-    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), d.w / 4, 0.45, tipZ - 1.3, 0, 0, Math.PI / 2),
-    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), -d.w / 4, 0.45, tipZ - 1.3, 0, 0, Math.PI / 2),
-    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), d.w / 4, 0.42, -1.5 * L, 0, 0, Math.PI / 2),
-    at(new THREE.CylinderGeometry(0.025, 0.025, d.w / 2, 6), -d.w / 4, 0.42, -1.5 * L, 0, 0, Math.PI / 2),
-    // spiegels
-    at(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), 0.42, 0.88, 0.95, 0, 0, 1.1), at(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), -0.42, 0.88, 0.95, 0, 0, -1.1),
-    at(new THREE.BoxGeometry(0.22, 0.1, 0.06), 0.56, 0.95, 0.95), at(new THREE.BoxGeometry(0.22, 0.1, 0.06), -0.56, 0.95, 0.95),
-    // diffuser-vinnen achter
-    ...[-0.5, -0.25, 0, 0.25, 0.5].map(x => at(new THREE.BoxGeometry(0.03, 0.25, 0.5), x, 0.28, -1.95 * L - 0.1, -0.4)),
-    // bargeboards naast de zijbakken
-    at(new THREE.BoxGeometry(0.03, 0.3, 0.6), 0.5 + d.pod, 0.38, 0.55), at(new THREE.BoxGeometry(0.03, 0.3, 0.6), -0.5 - d.pod, 0.38, 0.55),
-  ]);
-  // donkere luchtinlaten (zijbakken + airbox)
-  const intakeGeo = merge([
-    at(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 16), 0, 1.02, -0.5, Math.PI / 2 - 0.25, 0, 0, new THREE.Vector3(1, 1, 1.3)),
-    at(new THREE.BoxGeometry(d.pod * 0.75, 0.24, 0.06), 0.43 + d.pod / 2, 0.5, 0.36),
-    at(new THREE.BoxGeometry(d.pod * 0.75, 0.24, 0.06), -0.43 - d.pod / 2, 0.5, 0.36),
-  ]);
-  // uitlaat
-  const exhaustGeo = at(new THREE.CylinderGeometry(0.08, 0.1, 0.35, 16, 1, true), 0, 0.55, -1.9 * L - 0.1, Math.PI / 2);
-  // velgspaken
-  const spokes = [];
-  for (let k = 0; k < 5; k++) spokes.push(at(new THREE.BoxGeometry(0.06, d.wheel * 1.19, 0.043), 0, 0, 0, k * Math.PI * 2 / 5, 0, 0));
-
-  // band: gedraaid profiel met ronde zijkanten
-  const r = d.wheel, tw = 0.24 + r * 0.25;
-  const tp = [];
-  for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + (k / 8) * Math.PI; tp.push(new THREE.Vector2(r - 0.09 + Math.cos(a) * 0.09, Math.sin(a) * tw)); }
-  tp.unshift(new THREE.Vector2(r * 0.62, -tw)); tp.push(new THREE.Vector2(r * 0.62, tw));
-  const tyre = new THREE.LatheGeometry(tp, 32); tyre.rotateZ(Math.PI / 2);
-  const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, tw * 1.7, 28, 1, true); rim.rotateZ(Math.PI / 2);
-  spokes.push(at(new THREE.CylinderGeometry(.09,.09,.13,12),0,0,0,0,0,Math.PI/2),
-    at(new THREE.TorusGeometry(r*.60,.019,6,24),0,0,0,0,Math.PI/2));
-  const spokeGeo = merge(spokes);
-  const axles = merge([-1,1].flatMap(s=>[tipZ-1.3,-1.5*L].map(z=>at(new THREE.CylinderGeometry(r,r,tw*2,12),s*(d.w/2-.1),r,z,0,0,Math.PI/2))));
-  const res = { axles, lampGeo, steelGeo:merge([steelGeo,exhaustGeo]), paintGeo, secondGeo, carbonGeo, intakeGeo, exhaustGeo, spokeGeo, tyre, rim, d, tipZ, rz, tw };
-  geoCache.set(shapeId, res);
-  return res;
+  const r=.429, tw=.207;
+  const tyre=new THREE.LatheGeometry([[.284,-tw],[.367,-tw],[.412,-.181],[r,-.15],[r,.15],[.412,.181],[.367,tw],[.284,tw]].map(p=>new THREE.Vector2(...p)),36).rotateZ(Math.PI/2);
+  const rim=at(new THREE.CylinderGeometry(.305,.305,.371,32),0,0,0,0,0,Math.PI/2);
+  const spokes=[at(new THREE.TorusGeometry(.298,.018,6,36),0,0,0,0,Math.PI/2),
+    at(new THREE.CylinderGeometry(.069,.069,.077,12),0,0,0,0,0,Math.PI/2)];
+  for(let k=0;k<10;k++){
+    const a=k*.628319;
+    spokes.push(box(0,.163*Math.cos(a),.163*Math.sin(a),.043,.264,.029,a+.15));
+  }
+  const result={paint:planarUV(merge(paint),2.6,-2.5,3),trim:merge(trim),carbon:merge(carbon),glass:merge(glass),
+    tail:merge(tail),leds:merge(leds),steel:merge(steel),tyre,rim,spokes:merge(spokes),r,tw,W,
+    axles:merge([-1,1].flatMap(s=>[-1.55,1.525].map(z=>at(new THREE.CylinderGeometry(r,r,tw*2,16),s*W,r,z,0,0,Math.PI/2))))};
+  cache.set(id,result);return result;
 }
-
-
 // TT-08. Eén gedeeld model, per laksoort samengevoegd.
 let airframe;
 function aircraft() {
@@ -240,13 +191,18 @@ function aircraft() {
     const outline = new THREE.Shape(points.map(([x,z])=>new THREE.Vector2(side*x,z)));
     return at(new THREE.ExtrudeGeometry(outline,{depth,bevelEnabled:false}),0,y,0,Math.PI/2);
   }
-  hull.push(axis(.13,.64,-2.62,-.65),axis(.64,.42,-.65,1.88),axis(.42,.015,1.88,4.35));
-  black.push(axis(.18,.015,3.35,4.38));
-  const dome = at(new THREE.SphereGeometry(1,28,16),0,1.17,.97,-.12,0,0,new THREE.Vector3(.39,.46,1.18));
+  hull.push(loft([[-2.85,.073,.73,.96],[-2.45,.32,.61,1.04],[-1.95,.87,.52,1.19],
+    [-1.25,1.27,.445,1.33],[-.65,1.33,.401,1.386],[.32,1.27,.42,1.31],
+    [.88,1.18,.48,1.262],[1.33,.69,.478,1.29],[1.98,.49,.539,1.22],
+    [2.67,.372,.61,1.06],[3.77,.164,.696,.881],[4.42,.009,.76,.78]],.72));
+  const dome=loft([[.19,.202,1.18,1.34],[.51,.316,1.16,1.55],[1.04,.357,1.13,1.679],
+    [1.52,.332,1.15,1.629],[1.97,.282,1.09,1.44],[2.43,.156,1.02,1.141]],.91);
+  black.push(line([[-.348,1.258,1.56],[-.232,1.555,1.56],[0,1.63,1.56],[.232,1.555,1.56],[.348,1.258,1.56]],.018));
   for (const s of [-1,1]) {
     const x = .76*s;
     hull.push(panel(s,[[.25,2.1],[3.72,-1.34],[3.72,-1.74],[1.22,-1.44],[.25,-2.35]],.9),
-      axis(.45,.54,-2.17,.88,x),panel(s,[[.5,-1.3],[2.12,-2.72],[2,-3.04],[.52,-2.67]],.79));
+      loft([[-2.22,.47,.39,1.32],[-1.58,.523,.371,1.398],[-.24,.592,.32,1.366],
+        [.76,.537,.325,1.18],[1.13,.418,.418,.988]],.74,x),panel(s,[[.5,-1.3],[2.12,-2.72],[2,-3.04],[.52,-2.67]],.79));
     trim.push(panel(s,[[2.45,-.03],[2.83,-.4],[2.52,-1.61],[2.1,-1.56]],.913),
       panel(s,[[3.36,-.97],[3.74,-1.33],[3.74,-1.77],[3.28,-1.71]],.92,.13));
     const fin = panel(s,[[0,-.8],[1.43,-2.29],[1.43,-2.82],[0,-2.41]],0);
@@ -256,13 +212,22 @@ function aircraft() {
     // Scharnierlijn, voorrand en een smalle lichtstrook langs de vleugeltip.
     black.push(panel(s,[[1.13,-1.12],[3.65,-1.44],[3.65,-1.47],[1.13,-1.15]],.904,.012));
     alloy.push(panel(s,[[1.12,1.15],[3.31,-.92],[3.28,-.99],[1.12,1.04]],.908,.045));
-    black.push(axis(.52,.46,.88,.99,x),axis(.39,.41,-2.67,-2.1,x));
+    hull.push(panel(s,[[.399,2.24],[1.61,.64],[1.32,-.28],[.49,.157]],.913));
+    black.push(loft([[1.123,.387,.443,.94],[1.166,.35,.47,.891]],.51,x),
+      line([[s*.19,1.244,2.02],[s*.38,1.382,.56],[s*.49,1.398,-.62],[s*.44,1.249,-1.7]],.016),axis(.39,.41,-2.67,-2.1,x));
     alloy.push(axis(.43,.48,-2.38,-2.09,x));
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      alloy.push(box(x+.416*Math.cos(a),.86+.416*Math.sin(a),-2.464,.038,.13,.348,0,0,a));
+    }
+    for(let k=0;k<6;k++)black.push(box(s*.71,1.401,-1.26+k*.076,.313,.018,.036,0,s*.14));
+    trim.push(panel(s,[[1.27,-.575],[2.03,-.33],[1.34,-.81]],.91,.015));
+    black.push(panel(s,[[1.46,.65],[1.49,.62],[1.93,-1.27],[1.9,-1.26]],.907,.016));
     for(let i=0;i<3;i++) alloy.push(at(new THREE.TorusGeometry(.396,.022,6,24),x,.86,-2.64+i*.11));
     lights.push(axis(.34,.34,-2.69,-2.67,x),at(new THREE.BoxGeometry(.09,.08,.42),s*3.71,.89,-1.55));
     fire.push(axis(.012,.316,-4.47,-2.68,x));
   }
-  airframe = [merge(hull),merge(trim),merge(alloy),merge(black),dome,merge(lights),merge(fire).translate(0,0,2.68)];
+  airframe = [planarUV(merge(hull),5.2,-3,4.42),merge(trim),merge(alloy),merge(black),dome,merge(lights),merge(fire).translate(0,0,2.68)];
   return airframe;
 }
 
@@ -270,52 +235,41 @@ function aircraft() {
 export function buildCar(look) {
   const Lk = Object.assign({}, DEFAULT_LOOK, look);
   const c2 = Lk.color2 === 'auto' ? autoColor2(Lk.color) : Lk.color2;
-  const G = carGeometry(Lk.shape);
-  const d = G.d;
-  const carbonMat = mat('std', { color: 0x1b1d24, roughness: 0.35, metalness: 0.3 });
-  const darkMat = mat('std', { color: 0x050506, roughness: 0.9 });
-  const car = new THREE.Group();
-  const body = new THREE.Group();
+  const G=prototype(Lk.shape);
+  const car=new THREE.Group(),body=new THREE.Group();
   car.add(body);
-  const add = (geo, m) => { const me = new THREE.Mesh(geo, m); me.castShadow = quality !== 'snel'; body.add(me); return me; };
-  add(G.paintGeo, mat('paint', { map: patternTexture(Lk.pattern, Lk.color, c2) }));
-  add(G.secondGeo, mat('paint', { color: c2 }));
-  add(G.carbonGeo, carbonMat);
-  add(G.intakeGeo, darkMat);
-  add(G.steelGeo, mat('metal', { color: 0x777777, roughness: 0.4, side: THREE.DoubleSide }));
-  // helm van de coureur in de tweede kleur, met donker vizier
-  const helmet = add(new THREE.SphereGeometry(0.24, 24, 16), mat('paint', { color: c2 }));
-  helmet.position.set(0, 1.0, 0.15);
-  const visor = add(new THREE.SphereGeometry(0.245, 24, 10, -0.9, 1.8, 1.1, 0.7), mat('metal', { color: 0x111122, roughness: 0.1, metalness: 0.9 }));
-  visor.position.copy(helmet.position);
-  // achterlicht (gloeit)
-  const tail = new THREE.Mesh(merge([G.lampGeo,at(new THREE.BoxGeometry(.31,.1,.05),0,.41,-1.92*d.len)]), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.15, 0.2) }));
-  
-  body.add(tail);
+  const paint=mat('paint',{map:patternTexture(Lk.pattern,Lk.color,c2)});
+  const carbonMat=mat('std',{color:0x10141b,roughness:.36,metalness:.24});
+  const hubMat=mat('metal',{color:0xaeb9c4,roughness:.26,metalness:.71});
+  const trim=mat('paint',{color:c2});
+  const glass=mat('metal',{color:0x132334,roughness:.09,metalness:.55});
+  const basic=(r,g,b)=>new THREE.MeshBasicMaterial({color:new THREE.Color(r,g,b)});
+  for(const [geo,m] of [[G.paint,paint],[G.trim,trim],[G.carbon,carbonMat],[G.glass,glass],
+    [G.steel,hubMat],[G.tail,basic(5,.009,.015)],[G.leds,basic(2.1,3.8,5)]]){
+    const piece=new THREE.Mesh(geo,m);piece.castShadow=quality!=='snel';body.add(piece);
+  }
   // boost-vlam (alleen zichtbaar bij boost)
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 2.2, 3.0), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.6, 16, 1, true), flameMat);
   flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0, 0.55, -1.9 * d.len - 0.95);
+  flame.position.set(0,.41,-3.22);
   flame.visible = false;
   body.add(flame);
 
   // wielen
-  const rimMat = mat('metal', { color: c2, roughness: 0.25, metalness: 0.85, side: THREE.DoubleSide });
+  const rimMat=carbonMat;
   const tyreMat = mat('std', { color: 0x151515, roughness: 0.75 });
-  const hubMat = mat('metal', { color: 0xbfc5cc, roughness: 0.2, metalness: 1 });
   const distant = new THREE.Mesh(G.axles,tyreMat);
   distant.visible=false; body.add(distant);
   const wheels = [];
-  const wx = d.w / 2 - 0.12 + (Lk.shape === 'beest' ? 0.1 : 0);
-  for (const [x, z] of [[wx, G.tipZ - 1.3], [-wx, G.tipZ - 1.3], [wx + 0.04, -1.5 * d.len], [-wx - 0.04, -1.5 * d.len]]) {
+  for(const x of [-G.W,G.W]) for(const z of [-1.55,1.525]){
     const w = new THREE.Group();
     const spin = new THREE.Group();
     const ty = new THREE.Mesh(G.tyre, tyreMat); ty.castShadow = quality !== 'snel';
-    const sp = new THREE.Mesh(G.spokeGeo, hubMat); sp.position.x = x > 0 ? G.tw * 0.85 : -G.tw * 0.85;
+    const sp = new THREE.Mesh(G.spokes, hubMat); sp.position.x = x > 0 ? G.tw : -G.tw;
     spin.add(ty, new THREE.Mesh(G.rim, rimMat), sp);
     w.add(spin);
-    w.position.set(x, d.wheel, z);
+    w.position.set(x, G.r, z);
     w.userData.front = z > 0;
     car.add(w); wheels.push(w);
   }
@@ -341,14 +295,23 @@ export function buildCar(look) {
 
   // Het complete chassis maakt plaats voor een vliegtuig.
   const jet = new THREE.Group();
-  const materials = [mat('paint',{color:Lk.color}),mat('paint',{color:c2}),hubMat,carbonMat,
-    mat('metal',{color:0x174165,roughness:.09,metalness:.5}),
-    new THREE.MeshBasicMaterial({color:new THREE.Color(.32,2.4,4)}),flameMat];
+  const materials=[paint,trim,hubMat,carbonMat,glass,basic(.38,2.3,4),flameMat];
   aircraft().forEach((geo,i)=>jet.add(new THREE.Mesh(geo,materials[i])));
+  // Verloop langs de pluim, geen massieve witte kegel.
+  const plume=airframe[6], v=plume.attributes.position;
+  if(!plume.attributes.color){
+    const color=[];
+    for(let i=0;i<v.count;i++){
+      const k=Math.max(0,1+v.getZ(i)/1.79);
+      color.push(.08*k,.77*k,1.65*k);
+    }
+    plume.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  }
   const jetFlame = jet.children[6];
+  jetFlame.material=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.81});
   jetFlame.position.z = -2.68;
   jet.visible = false;
   car.add(jet);
-  car.userData = { wheels, distant, body, radius: d.wheel, flame, jet, jetFlame };
+  car.userData = { wheels, distant, body, radius: G.r, flame, jet, jetFlame };
   return car;
 }
