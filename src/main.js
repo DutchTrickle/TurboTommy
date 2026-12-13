@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=07';
 import * as gfx from './gfx.js';
-import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js';
-import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js';
+import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=07';
+import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=07';
 
-export const VERSION = '0.6';
+export const VERSION = '0.7';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -56,20 +56,22 @@ function buildWorld(id) {
 // ---------- garagescène ----------
 let gScene = null, gCar = null;
 function buildGarage() {
+  if(gScene){ gScene.background.dispose(); disposeTree(gScene); }
   gScene = new THREE.Scene();
-  gScene.background = new THREE.Color(0x1a0b3d);
+  gScene.background = studio();
   gScene.environment = gfx.environment();
   gScene.environmentIntensity = gfx.ENV_INTENSITY * 0.5;
   const gs = gfx.addLights(gScene);
   gScene.children.forEach(o => { if (o.isHemisphereLight) { o.intensity *= 0.5; o.color.set(0xffffff); } });
   gs.castShadow = gfx.quality !== 'snel';
-  const podium = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.3, 0.4, 64), gfx.mat('metal', { color: 0x2c1a66, roughness: 0.25, metalness: 0.4 }));
+  const podium = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.3, 0.4, 64), gfx.mat('metal', { color: 0x18283c, roughness: 0.25, metalness: 0.4 }));
   podium.position.y = -0.2; podium.receiveShadow = true;
   gScene.add(podium);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(5.1, 0.08, 8, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 1.6, 2.0) }));
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.02;
   gScene.add(ring);
   gCar = null;
+  refreshGarageCar();
 }
 // auto opruimen: alleen materialen (de vormen worden hergebruikt)
 function disposeCar(o) {
@@ -208,7 +210,8 @@ function startRace(id = trackId) {
     c.pace = paceTarget ? (paceTarget * c.rel) / (MAX * c.skill) : 1; // eerste schatting, wordt bijgestuurd
     c.paceT = 0; c.paceD = 0;
   }
-  race = { paceTarget, cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
+  $('chain').hidden=true;
+  race = { chain:0, chainUntil:0, longest:0, paceTarget, cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
   race.items = []; race.rockets = [];
   for (let k = 0; k < 3; k++) { const it = { mesh: makeItemMesh(), active: false, respawnT: 0, s: 0, lat: 0 }; scene.add(it.mesh); race.items.push(it); placeItem(it); }
   $('result').hidden = true;
@@ -226,12 +229,23 @@ function giveBoost(c, t, mul) {
   c.boostMul = Math.max(c.boostT > t ? c.boostMul : 1, mul);
 }
 
+// Een tweede klassement voor stunts, onafhankelijk van rondetijd en niveau.
+function stunt() {
+  const r=race;
+  if(r.player.finished || r.count>0) return;
+  r.chain=r.t<r.chainUntil ? r.chain+1 : 1;
+  r.longest=Math.max(r.longest,r.chain);
+  r.chainUntil=r.t+7;
+  if(r.chain>1) sfx.combo(r.chain);
+  $('chain').hidden=false;
+  $('hits').textContent=r.chain===1?'Nog één voor een combo!' : 'COMBO ×'+r.chain;
+}
 function pickups(c) {
   if (c.ringCd > 0) return;
   for (const b of trackMesh.boosts) {
     let ds = Math.abs(c.s - b.s); ds = Math.min(ds, track.length - ds);
     if (ds < 6 && Math.abs(c.lat - b.lat) < 3.5) {
-      if (c.isPlayer && c.boostT < 0.2) { sfx.boost(); flash('BOOST!'); }
+      if (c.isPlayer && c.boostT < 0.2) { stunt(); sfx.boost(); flash('BOOST!'); }
       giveBoost(c, 1.3, c.isPlayer ? 1.5 : 1.4);
     }
   }
@@ -240,7 +254,7 @@ function pickups(c) {
     if (ds < 3 && Math.abs(c.lat - r.lat) < 6) {
       c.ringCd = 1;
       giveBoost(c, c.isPlayer ? 2.4 : 1.8, c.isPlayer ? 1.8 : 1.6);
-      if (c.isPlayer) { sfx.turbo(); flash('TURBO!'); r.flashT = 0.6; }
+      if (c.isPlayer) { stunt(); sfx.turbo(); flash('TURBO!'); r.flashT = 0.6; }
     }
   }
 }
@@ -248,7 +262,7 @@ function pickups(c) {
 function endDrift(c) {
   if (c.driftT > 0.8 && c.isPlayer && c.v > MAX * 0.4) {
     giveBoost(c, Math.min(1.4, 0.4 + c.driftT * 0.4), 1.35);
-    sfx.boost(); flash('DRIFT BOOST!');
+    stunt(); sfx.boost(); flash('DRIFT BOOST!');
   }
   c.drifting = false; c.driftT = 0;
 }
@@ -404,7 +418,7 @@ function updateItems(dt) {
 function giveJet(c) {
   c.jetT = JET_TIME; c.fireCd = 0.6;
   c.mesh.userData.jet.visible = true;
-  if (c.isPlayer) { flash('STRAALJAGER!'); sfx.turbo(); trackMesh.crowdExcite.value = 0.9; }
+  if (c.isPlayer) { stunt(); flash('STRAALJAGER!'); sfx.turbo(); trackMesh.crowdExcite.value = 0.9; }
 }
 function pickTarget(c) {
   let best = null, bd = 190;
@@ -486,7 +500,7 @@ function takedown(b) {
   b.spinDir = Math.sign(b.kick) || 1;
   if (race.player.finished) return;
   race.takedowns++;
-  sfx.crash(); flash('TAKEDOWN!');
+  sfx.crash(); stunt(); flash('TAKEDOWN!');
   trackMesh.crowdExcite.value = 1;
   giveBoost(race.player, 1.0, 1.4);
   race.shake = 0.8;
@@ -598,6 +612,10 @@ let camH = 0, camY = 0;
 function updateRace(dt) {
   const r = race;
   const racing = r.count <= 0;
+  if (!$('chain').hidden) {
+    $('chain').hidden=r.t>=r.chainUntil;
+    $('fuse').style.transform='scaleX('+Math.max(0,(r.chainUntil-r.t)/7)+')';
+  }
   if (r.count > 0) {
     r.count -= dt;
     const n = Math.ceil(r.count - 0.6);
@@ -648,6 +666,8 @@ function updateRace(dt) {
   // meshes
   for (const c of r.cars) {
     const ud = c.mesh.userData;
+    const far=!c.isPlayer && (c.x-p.x)**2+(c.z-p.z)**2>65*65;
+    displayJet(ud,c.jetT>0,far);
     c.mesh.position.set(c.x, c.y, c.z);
     c.mesh.rotation.order = 'YXZ';
     c.mesh.rotation.y = c.h;
@@ -661,8 +681,8 @@ function updateRace(dt) {
       const tIn = Math.min(1, (JET_TIME - c.jetT) * 3, c.jetT * 2); // in- en uitvliegen
       c.mesh.position.y += tIn * (0.9 + Math.sin(performance.now() / 180 + c.s) * 0.12);
       c.mesh.rotation.z = -c.steer * 0.25 * tIn; // inhellen in de bocht
-      ud.jet.scale.setScalar(Math.max(0.01, tIn));
-      ud.jetFlame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
+      ud.jet.scale.set(.36+.64*tIn,1,.65+.35*tIn);
+      ud.jetFlame.scale.z = .7 + Math.random()*.6;
     }
     if (c.spinT > 0) c.mesh.rotation.y = c.h + (1.1 - c.spinT) * Math.PI * 2 / 1.1;
     ud.body.rotation.z = -c.steer * 0.06;
@@ -685,7 +705,7 @@ function updateRace(dt) {
   // camera achter de auto: volgt de rijrichting (zo zie je de drift), afstand blijft gelijk
   camH = camSnap ? p.vh : camH + wrapAng(p.vh - camH) * Math.min(1, dt * 5);
   const dir = new THREE.Vector3(Math.sin(camH), 0, Math.cos(camH));
-  const back = 8.5 + p.v * 0.02;
+  const back = 8.5 + p.v * 0.02 + 2.3*Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
   camY = camSnap ? p.y : camY + (p.y - camY) * Math.min(1, dt * 6);
   camPos.set(p.x, camY + 3.4, p.z).addScaledVector(dir, -back);
   camLook.set(p.x, camY + 1.2, p.z).addScaledVector(dir, 7);
@@ -716,6 +736,8 @@ function showResult() {
   let rec = '';
   if (!best.total || r.player.time < best.total) { best.total = r.player.time; rec += '<div class="rec">Nieuw record: snelste race!</div>'; }
   if (!best.lap || r.bestLap < best.lap) { best.lap = r.bestLap; rec += '<div class="rec">Nieuw record: snelste ronde!</div>'; }
+  const newChain=r.longest>=2 && r.longest>(best.combo||0);
+  best.combo=Math.max(best.combo||0,r.longest);
   saveBest(trackId, best);
   // niveau aanpassen: winnen = moeilijker, buiten de top 3 = makkelijker
   const old = level;
@@ -732,6 +754,7 @@ function showResult() {
   const place = `${r.rank}e${medal}`;
   $('resTitle').textContent = r.rank === 1 ? 'Je hebt gewonnen!' : `Je werd ${r.rank}e`;
   $('resBody').innerHTML = `<div class="place">${place}</div>
+    ${r.longest>=2?`<div class="rec">${newChain?"Nieuw comborecord":"Beste combo"} ×${r.longest}</div>`:""}
     <div>Tijd: <b>${fmt(r.player.time)}</b></div>
     <div>Snelste ronde: <b>${fmt(r.bestLap)}</b></div>
     <div>Takedowns: <b>${r.takedowns}</b></div>${rec}${lvTxt}${perfTxt}`;
@@ -839,17 +862,51 @@ $('btnMute2').addEventListener('click', toggleMute);
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'race' && !paused) togglePause(); });
 $('version').textContent = 'v' + VERSION;
 
-// ---------- menu-achtergrond: camera zweeft over het circuit ----------
-let menuT = 0;
-function updateMenuCam(dt) {
-  menuT += dt * 0.04;
-  // drone die boven het circuit meevliegt
-  const s = menuT * track.length * 0.3;
-  const p = track.at(s, 0), c = track.at(s - 70, 0), f = track.at(s + 140, 0);
-  camera.position.set(c.x, c.y + 42, c.z);
-  camera.lookAt(f.x, f.y, f.z);
-  gfx.followSun(sun, p.x, p.y, p.z);
-  trackMesh.crowdTime.value += dt;
+// Draaiend podium in de werkplaats. Lichtbanen in één achtergrondtextuur.
+function studio() {
+  const cv = document.createElement('canvas');
+  cv.width=1280; cv.height=800;
+  const c=cv.getContext('2d');
+  const g=c.createLinearGradient(0,0,0,800);
+  ['#04091d','#163557','#58ccff','#183958','#040818'].forEach((v,i)=>g.addColorStop([0,.31,.52,.53,1][i],v));
+  c.fillStyle=g; c.fillRect(0,0,1280,800);
+  for(let i=-12;i<12;i++){
+    c.fillStyle='#06132aaa';
+    c.fillRect(890+i*82,420-45-(i*i*73%123),78,220);
+    c.beginPath(); c.moveTo(890+i*85,0); c.lineTo(890+i*51,224);
+    c.lineWidth=7; c.strokeStyle='#04142a'; c.stroke();
+  }
+  c.fillStyle='#081326'; c.fillRect(0,414,1280,386);
+  for(const y of [216,225,406,430,480,630]){
+    c.shadowColor=y===406?'#ff5000':'#00beff'; c.shadowBlur=20;
+    c.fillStyle=y===406?'#ffae46':'#80efff'; c.fillRect(0,y,1280,y===406?6:2);
+  }
+  const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;
+}
+let menuT=0, previewJet=false;
+$('preview').onclick=()=>{
+  previewJet=!previewJet;
+  $('preview').textContent=previewJet?'Bekijk de auto':'Bekijk de straaljager';
+};
+function showcase(dt) {
+  menuT+=dt;
+  gCar.rotation.y=(previewJet ? 2.45 : -.92)+.24*Math.sin(menuT*.65);
+  displayJet(gCar.userData,previewJet);
+  gCar.position.y=previewJet ? .46+.09*Math.sin(menuT*2) : 0;
+  const w=innerWidth,h=innerHeight, wide=w/h>1.18;
+  const dist=(previewJet?10.3:6.8)*Math.max(1,(wide?1.52:1.04)*h/w);
+  camera.position.set(0,1+dist*.30,dist); camera.lookAt(0,.82,0);
+  camera.fov=43;
+  camera.setViewOffset(w,h,wide?-.195*w:0,wide?-.03*h:-.068*h,w,h);
+  gfx.render(gScene,camera);
+  camera.clearViewOffset();
+}
+function displayJet(ud,on,far=false) {
+  ud.jet.visible=on;
+  ud.body.visible=!on;
+  ud.distant.visible=far;
+  for(const wheel of ud.wheels) wheel.visible=!on && !far;
 }
 
 // ---------- circuit kiezen ----------
@@ -872,7 +929,7 @@ function showPicker() {
     const best = bestOf(def.id);
     b.appendChild(cv);
     b.insertAdjacentHTML('beforeend', `<div class="nm">${def.name}</div><div class="sub">${def.sub} · ${(tr.length / 1000).toFixed(1)} km</div>
-      <div class="rec">${best.total ? 'Record: ' + fmt(best.total) : 'Nog geen record'}</div>`);
+      <div class="rec">${best.total ? 'Record: ' + fmt(best.total) : 'Nog geen record'}${best.combo>=2?' · Combo ×'+best.combo:''}</div>`);
     b.addEventListener('click', () => { $('pick').hidden = true; goFullscreen(); startRace(def.id); });
     el.appendChild(b);
   });
@@ -894,11 +951,12 @@ showQuality();
 
 // ---------- hoofdlus ----------
 let last = performance.now();
-let last0 = performance.now();
+
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
-  last0 = last; last = now;
-  if (mode === 'garage') {
+  const elapsed=(now-last)/1000; last = now;
+  if (mode === 'menu') showcase(dt);
+  else if (mode === 'garage') {
     if (gCar) gCar.rotation.y += dt * 0.7;
     camera.position.set(3.2, 4.2, 11); camera.lookAt(3.2, 0.6, 0);
     if (camera.fov !== 50) { camera.fov = 50; camera.updateProjectionMatrix(); }
@@ -906,10 +964,10 @@ function frame(now) {
   } else {
     let blur = 0;
     if (mode === 'race' && race) {
-      if (!paused) { updateRace(dt); gfx.adapt((now - last0) / 1000); }
+      if (!paused) { updateRace(dt); gfx.adapt(elapsed); }
       const p = race.player;
       blur = p.boostT > 0 ? 1 : Math.max(0, p.v / MAX - 0.9) * 2;
-    } else { if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); } updateMenuCam(dt); }
+    } else { if (camera.fov !== 62) { camera.fov = 62; camera.updateProjectionMatrix(); }  }
     if (sky) sky.material.uniforms.time.value = now / 1000;
     if (trackMesh.update) trackMesh.update(dt);
     gfx.render(scene, camera, blur);

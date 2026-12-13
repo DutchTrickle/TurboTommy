@@ -87,13 +87,44 @@
   .overlay .btns { display: flex; gap: 16px; margin-top: 10px; }
   .overlay .big { font-size: 24px; padding: 14px 28px; }
   #resBody { text-align: center; line-height: 1.5; }
+
+  /* TT–08 */
+  #menu {align-items:flex-start;padding:0 6vw;gap:3vh;background:linear-gradient(90deg,#03091cfa,#040c20d9 28%,transparent 58%)}
+  .edition,#preview {font-weight:900;letter-spacing:.18em;color:#66eeff;font-size:clamp(11px,1.3vw,18px)}
+  #menu h1 {background:none;color:white;-webkit-text-fill-color:currentColor;text-align:left;letter-spacing:-.055em;font-size:min(10vw,16vh);line-height:.86;filter:drop-shadow(0 .06em #05102e);transform:skewX(-4deg)}
+  #menu h1 span {color:#ffdc27}
+  #menu .btns {gap:1vw}
+  .big,.big.alt{border-radius:8px;box-shadow:none;background:#ffda24;color:#071023;font-style:italic;transform:skewX(-7deg);font-size:min(2.4vw,4vh);padding:1.9vh 2.5vw}
+  .big.alt{background:#11284b;color:white;border:2px solid #61e9ff}
+  #preview{position:absolute;bottom:7%;left:69.5%;transform:translateX(-50%);white-space:nowrap;letter-spacing:.05em;background:#071733ef;border:1px solid #5aeaff;border-radius:32px;padding:12px 20px}
+  #best,.opts2 .mute{font-size:min(1.6vw,2.7vh)}
+  #best{max-width:37vw}
+  .opts2 .mute{padding:1vh 1vw}
+  .overlay {background:#030d23ed;overflow-y:auto;justify-content:safe center}
+  .pill,.spd,#chain {background:#03132dde;border:1px solid #67eaff66;border-bottom:3px solid #4eeaff;border-radius:9px;font-variant-numeric:tabular-nums}
+  .spd {padding:3px 22px 9px}
+  #chain {position:absolute;top:24%;left:2%;padding:7px 12px;font-weight:900;font-style:italic;font-size:clamp(13px,1.6vw,24px)}
+  #fuse{display:block;height:4px;background:#ffdb27;transform-origin:left;margin-top:3px}
+  #flash,#count {text-shadow:0 4px #031330,0 0 15px #031330}
+  #flash{font-size:min(5vw,7vh)}
+  @media(max-aspect-ratio:118/100){
+    #menu{align-items:center;justify-content:flex-start;padding:5vh 0;background:linear-gradient(#04122a,transparent 42%,transparent 67%,#04122a)}
+    #menu h1{text-align:center;font-size:min(14vw,10vh)}
+    #menu .btns{position:absolute;bottom:15%}
+    #menu .big{font-size:4vw;padding:1.5vh 5vw}
+    #preview{left:50%;bottom:24%}
+    #best{position:absolute;bottom:10%;max-width:95vw;font-size:3vw}
+    .opts2{position:absolute;bottom:3%}.opts2 .mute{font-size:3vw}
+  }
 </style>
 </head>
 <body>
 <div id="app"></div>
 
 <div id="menu" class="screen">
-  <h1>TURBO<br>TOMMY</h1>
+  <div class="edition">TT–08 &nbsp; / &nbsp; TURBO SERIES</div>
+  <h1>TURBO<br><span>TOMMY</span></h1>
+  <button id="preview">Bekijk de straaljager</button>
   <div class="btns">
     <button class="big" id="btnRace">RACEN!</button>
     <button class="big alt" id="btnGarage">GARAGE</button>
@@ -129,7 +160,7 @@
   </div>
   <button id="btnPause">❚❚</button>
   <div class="pill tds" id="tds"></div>
-  <div class="spd"><div id="boost" hidden>BOOST!</div><div id="speed">0</div><small>km/u</small></div>
+  <div id="chain" hidden><span id="hits"></span><i id="fuse"></i></div><div class="spd"><div id="boost" hidden>BOOST!</div><div id="speed">0</div><small>km/u</small></div>
   <div id="jetbar" hidden><div id="jetfill"></div><span>✈ STRAALJAGER</span></div>
   <button id="btnFire" hidden>🚀<small>VUUR</small></button>
   <div class="tbtn" id="btnL">◀</div>
@@ -157,6 +188,6 @@
 </div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=07"></script>
 </body>
 </html>

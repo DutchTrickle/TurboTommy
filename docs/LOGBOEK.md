@@ -2,6 +2,21 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.7 — TT–08 (13 december 2026)
+
+Tik in de werkplaats op **Bekijk de straaljager**. Je ziet meteen hoe je eigen kleuren op de vleugels staan. Probeer daarna op Circuit Tommy een combo van vijf te halen!
+
+- De menu-camera toont de garage met een verlicht podium. De vrije voorbeeldweergave geeft geen voordeel bij de start.
+- De auto heeft nu spiegels, extra ophanging, luchtroosters, een diffuser en ledstrips. In de lucht zie je een aparte romp met cockpit, deltavleugels, dubbele staart en twee pulserende uitlaten.
+- Rubber op het asfalt, een bergrug rond Circuit Tommy, hoogbouw bij De Achtbaan en donkere toppen rond Vulkaaneiland.
+- Zeven seconden tussen stunts. Een hogere toon beloont elke volgende stap tot ×7. De bestaande boostmelding op de weg telt één keer bij activering, niet elk beeldje. Het record staat in `bestPerTrack[id].combo`. De racefysica, tegenstanders en niveauregels zijn ongemoeid gelaten.
+
+### Voor de volgende ontwikkelaar
+
+`src/car.js` bouwt het gedeelde vliegtuig in aircraft(). displayJet() in `src/main.js` wisselt tussen chassis en vliegtuig. Vanaf 65 meter vervangen we de twaalf wielmeshes van een tegenstander door één mesh. Het menu rendert alleen de garagescène. De horizon kost per circuit één extra draw call in de hoofdpass. Geen externe modellen of extra downloads.
+
+Getest met de echte Three.js-geometrie en gesimuleerde DOM, canvas en renderer in Node. De autopilot bereikte op alle banen de uitslag, inclusief een geforceerde vlucht en terugkeer naar de auto. Geen GPU-meting. De lokale Chromium-start mislukte, dus screenshots en visuele controle op de Galaxy Tab A9 staan nog open. Voor reproductie met Playwright draai je `python3 -m http.server 8123` en in een tweede terminal `python3 test/screenshots.py 0.7`.
+
 ## v0.6: straaljagers, echte reclames en Vulkaaneiland (12 december 2026)
 
 Tommy wilde alles echter, reclames langs de weg, een straaljager-upgrade en een derde circuit.

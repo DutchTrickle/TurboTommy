@@ -327,7 +327,15 @@ export function buildTrackMesh(tr) {
   const roadTex = canvasTex(512, 512, (c, w, h) => {
     c.fillStyle = '#4d5158'; c.fillRect(0, 0, w, h);
     speckle(c, w, h, 14000, 2, ['rgba(0,0,0,0.12)', 'rgba(255,255,255,0.08)', 'rgba(120,110,100,0.15)']);
-    for (const x of [0.3, 0.7]) { c.fillStyle = 'rgba(20,20,20,0.18)'; c.fillRect(x * w - 30, 0, 60, h); } // bandensporen
+    // Rubber richting de racelijn, fijne naden en afgesleten randen.
+    const wear=c.createLinearGradient(0,0,w,0);
+    for(const [p,a] of [[0,.5],[.09,0],[.28,.19],[.34,.22],[.48,.06],[.69,.2],[.76,.18],[.91,0],[1,.5]])
+      wear.addColorStop(p,'rgba(6,10,19,'+a+')');
+    c.fillStyle=wear; c.fillRect(0,0,w,h);
+    for(let i=0;i<110;i++){
+      c.fillStyle=i%2?'#ffffff08':'#08091016';
+      c.fillRect((i*137)%w,0,1+i%3,h);
+    }
     c.fillStyle = 'rgba(255,255,255,0.92)';
     c.fillRect(w / 2 - 5, 0, 10, h / 2);
     c.fillRect(8, 0, 10, h); c.fillRect(w - 18, 0, 10, h);
@@ -717,6 +725,43 @@ export function buildTrackMesh(tr) {
   let rs = 11;
   const rand = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
   const qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), m4b = new THREE.Matrix4();
+  // Verre horizon, buiten de speelruimte. Eén draw call per landschap.
+  const cx=(b.minX+b.maxX)/2, cz=(b.minZ+b.maxZ)/2;
+  const city=tr.def.id==='achtbaan';
+  if(city){
+    const windows=canvasTex(128,256,(c,w,h)=>{
+      c.fillStyle='#324762'; c.fillRect(0,0,w,h);
+      for(let y=4;y<h;y+=8) for(let x=2;x<w;x+=8){
+        c.fillStyle=(x*y)%17<3?'#ffc989':(y%32===4?'#668dab':'#94bdd0');
+        c.fillRect(x,y,6,5);
+      }
+    });
+    const blocks=new THREE.InstancedMesh(new THREE.BoxGeometry(),mat('std',{map:windows,roughness:.36}),96);
+    const tower=new THREE.Object3D();
+    for(let i=0;i<96;i++){
+      const a=i/96*6.283, h=105+260*Math.pow(Math.sin(i*1.72),6);
+      tower.position.set(cx+Math.cos(a)*(size*.51),h/2-10,cz+Math.sin(a)*(size*.51));
+      tower.scale.set(48+i%4*11,h,62); tower.rotation.y=-a; tower.updateMatrix();
+      blocks.setMatrixAt(i,tower.matrix);
+    }
+    g.add(blocks);
+  } else {
+    const peaks=new THREE.PlaneGeometry(1,1,192,10);
+    const pos=peaks.attributes.position, colors=[];
+    for(let i=0;i<pos.count;i++){
+      const a=(i%193)*Math.PI/96, row=Math.floor(i/193)/10;
+      const x=Math.cos(a), z=Math.sin(a);
+      const ridge=fbm(8*x,8*z), r=size*.52+(1-row)*340+ridge*85;
+      const h=(1-row)*(310+ridge*350+75*Math.cos(23*a))-65;
+      pos.setXYZ(i,cx+x*r,h,cz+z*r);
+      const color=new THREE.Color(island?0x65536a:0x516581);
+      color.lerp(new THREE.Color(0xe4f6ff),THREE.MathUtils.smoothstep(h,235,340)*(island ? .15 : 1));
+      colors.push(color.r,color.g,color.b);
+    }
+    peaks.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    peaks.computeVertexNormals();
+    g.add(new THREE.Mesh(peaks,mat('std',{vertexColors:true,flatShading:true,side:THREE.DoubleSide})));
+  }
   const extra = { update: null };
   if (!island) {
   // ---- bomen: kruinen van meerdere bollen ----

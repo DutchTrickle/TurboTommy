@@ -89,6 +89,10 @@ function burst(dur, freq, type = 'lowpass', vol = 0.4, sweepTo = null) {
 }
 
 export const sfx = {
+  combo: n => {
+    const f=[523,659,784,1047,1319,1568][Math.min(5,n-2)];
+    tone(f,.14,'sine',.13); tone(f*1.5,.19,'sine',.085,.08);
+  },
   beep: () => tone(440, 0.25, 'square', 0.12),
   go: () => tone(880, 0.6, 'square', 0.14),
   boost: () => { burst(0.7, 400, 'bandpass', 0.5, 3000); tone(300, 0.5, 'sawtooth', 0.06, 0, 900); },
