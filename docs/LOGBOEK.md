@@ -2,6 +2,14 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.9.1 — Op de startstreep (13 december 2026)
+
+- Alle twaalf auto's blijven tijdens het aftellen op hun plek. De bots kiezen pas na het startsignaal een lijn. GO!, de starttoon en het doven van de lichten vallen nu samen met wegrijden.
+- VUUR staat rechts boven de stuurknop. De grootte volgt de schermhoogte en de knop houdt rekening met de veilige schermrand.
+- Het asfalt heeft steenslag, lengtenaden, afgesleten verf en dubbele rubberstrepen in remzones. De rood-witte kerbstones hebben voegen, ribbels, afgeschuinde randen en een verhoogde bovenkant. Beide randen gebruiken samen één mesh. De grip is ongewijzigd.
+
+Met `node test/grandprix.mjs start` controleer je de start op alle banen met ingedrukte stuurknop, het verschijnen van VUUR en de vrije ruimte onder het asfalt. De lokale Chromium-installatie ontbrak voor de screenshotserie.
+
 ## v0.9 — Grand Prix (13 december 2026)
 
 Kies in het menu of de garage een klasse en start als zevende tussen elf rivalen. De **F1** heeft open wielen en stuurt het scherpst (223 km/u). **Endurance** is het snelst op rechte stukken (238 km/u). De **Road**-coupé trekt het snelst op, rijdt 209 km/u en houdt bij een tik tegen de vangrail meer snelheid vast. Snelheden zijn op vlak asfalt zonder boost.

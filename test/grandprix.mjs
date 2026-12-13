@@ -24,6 +24,28 @@ tick(performance.now());els.preview.onclick();tick(performance.now())
 TT.showPicker()
 
 
+if(process.argv.includes('start')){
+  for(const id of ['tommy','achtbaan','eiland']){
+    TT.startRace(id);
+    TT.input.right=true;
+    const r=TT.race;
+    const state=()=>JSON.stringify(r.cars.map(c=>[c.x,c.y,c.z,c.h,c.lat,c.prog,c.steer,c.v,
+      c.mesh.position.toArray(),c.mesh.rotation.toArray(),c.mesh.userData.wheels.map(w=>w.rotation.y)]));
+    TT.step(1/60,1);
+    const grid=state();
+    for(let i=0;i<230&&r.count>0;i++){
+      TT.step(1/60,1);
+      if(r.count>0 && (state()!==grid || els.count.textContent==='GO!')) throw Error('Valse start '+id);
+    }
+    if(els.count.textContent!=='GO!' || r.cars.some(c=>c.v<=0))throw Error('Start gemist '+id);
+    TT.input.right=false;
+    TT.giveJet();TT.step(1/60,60);
+    if(els.btnFire.hidden || !r.player.mesh.userData.jet.visible) throw Error('Jet '+id);
+    console.log(id, 'start en jet OK',r.cars.length);
+    TT.setMode('menu');
+  }
+}
+
 if(process.argv.includes('balans')){
   function run(mode,id,kind){
     TT.setMode('menu');TT.chooseClass(kind);TT.autopilot=mode;TT.startRace(id);
@@ -45,7 +67,7 @@ if(process.argv.includes('balans')){
 }
 
 // Alle driehoeken van het werkelijke asfalt bemonsteren, inclusief wegkanten.
-const {buildTrack,buildTrackMesh,TRACKS}=await import('../src/track.js?v=09');
+const {buildTrack,buildTrackMesh,TRACKS}=await import('../src/track.js?v=091');
 const gfx=await import('../src/gfx.js?v=08');
 for(const q of ['snel','mooi']){
  gfx.setQuality(q,new (await import('../vendor/three.module.js')).Scene(),TT.camera)

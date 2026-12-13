@@ -65,12 +65,14 @@
   #speed { font-size: 46px; font-weight: 900; font-style: italic; }
   .spd small { display: block; opacity: .7; margin-top: -8px; }
   #boost { color: #00ffa3; font-weight: 900; font-size: 22px; text-shadow: 0 0 10px #00ffa3; }
-  .tbtn { position: absolute; bottom: 20px; width: 130px; height: 130px; border-radius: 50%; background: #ffffff22; border: 4px solid #ffffff55; display: flex; align-items: center; justify-content: center; font-size: 60px; pointer-events: none; transition: background .08s; }
+  #hud { --steer: clamp(68px, 18vh, 130px); --fire: clamp(64px, 14vh, 108px); --edge: max(16px, env(safe-area-inset-bottom)); }
+  .tbtn { position: absolute; bottom: var(--edge); width: var(--steer); height: var(--steer); border-radius: 50%; background: #ffffff22; border: 4px solid #ffffff55; display: flex; align-items: center; justify-content: center; font-size: calc(var(--steer) * .46); pointer-events: none; transition: background .08s; }
   .tbtn.on { background: #ffe60066; border-color: #ffe600; }
-  #btnL { left: 26px; } #btnR { right: 26px; }
-  #btnFire { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ff6a5a, #c4140a); border: 5px solid #ffd400; font-size: 46px; box-shadow: 0 0 30px #ff3a2a99; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
-  #btnFire small { font-size: 16px; font-weight: 900; margin-top: -4px; }
-  #btnFire:active { transform: translateX(-50%) scale(0.93); }
+  #btnL { left: 26px; } #btnR { right: max(20px, env(safe-area-inset-right)); }
+  #btnFire { position: absolute; right: calc(max(20px, env(safe-area-inset-right)) + (var(--steer) - var(--fire)) / 2);
+    bottom: calc(var(--edge) + var(--steer) + 14px); width: var(--fire); height: var(--fire); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #ff6a5a, #c4140a); border: 5px solid #ffd400; font-size: calc(var(--fire) * .4); box-shadow: 0 0 30px #ff3a2a99; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+  #btnFire small { font-size: clamp(11px, 2vh, 16px); font-weight: 900; margin-top: -4px; }
+  #btnFire:active { transform: scale(0.93); }
   #jetbar { position: absolute; top: 74px; left: 50%; transform: translateX(-50%); width: 300px; height: 26px; border-radius: 13px; background: #0008; overflow: hidden; border: 2px solid #ffd400; }
   #jetfill { height: 100%; background: linear-gradient(90deg, #ff7a00, #ffd400); width: 100%; }
   #jetbar span { position: absolute; inset: 0; text-align: center; font-weight: 900; font-size: 15px; line-height: 22px; color: #fff; text-shadow: 0 1px 2px #000; }
@@ -201,6 +203,6 @@
 </div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="src/main.js?v=09"></script>
+<script type="module" src="src/main.js?v=091"></script>
 </body>
 </html>

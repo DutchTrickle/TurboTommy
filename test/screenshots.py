@@ -9,7 +9,7 @@ URL = 'http://localhost:8123/index.html'
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        b = await p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         pg = await b.new_page(viewport={'width': 1340, 'height': 800})
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL); await pg.wait_for_timeout(3500)
@@ -28,7 +28,10 @@ async def main():
         await pg.click('#btnGarageDone')
         await pg.evaluate('TT.setLevel(5); TT.showPicker()'); await pg.wait_for_timeout(600)
         await shot('3-kies-circuit')
-        await pg.evaluate('document.getElementById("pick").hidden=true; TT.autopilot="knoppen"; TT.startRace("tommy"); TT.step(1/60, 60*4.6)'); await pg.wait_for_timeout(1500)
+        await pg.evaluate('document.getElementById("pick").hidden=true; TT.autopilot="knoppen"; TT.startRace("tommy")')
+        await pg.wait_for_timeout(650)
+        await shot('3b-grid')
+        await pg.evaluate('TT.step(1/60, 60*4.0)'); await pg.wait_for_timeout(1500)
         await shot('4-tommy-start')
         await pg.evaluate('TT.step(1/60, 60*13)'); await pg.wait_for_timeout(1200)
         await shot('5-tommy-bocht')

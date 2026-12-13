@@ -1,11 +1,11 @@
 import { prize, spin } from './prizes.js';
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=09';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=091';
 import * as gfx from './gfx.js?v=08';
 import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=09';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=08';
 
-export const VERSION = '0.9';
+export const VERSION = '0.9.1';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -220,7 +220,7 @@ function startRace(id = trackId) {
     const h = angOf(p.tx, p.tz);
     cars.push({
       tune:isPlayer?spec():classes.find(k=>k.id===e.look.kind), isPlayer, mesh, name: isPlayer ? 'Jij' : e.name, skill: isPlayer ? 1 : e.skill * levelSpeed(level),
-      x: p.x, z: p.z, y: p.y, slope: 0, h, vh: h, v: 0, steer: 0, hold: 0, drifting: false, driftT: 0, driftDir: 0,
+      x: p.x, z: p.z, y: p.y, slope: p.slope, h, vh: h, v: 0, steer: 0, hold: 0, drifting: false, driftT: 0, driftDir: 0,
       s: ((prog % L) + L) % L, lat, prog, hint: p.i,
       lane: lat, laneT: 2 + Math.random() * 3, kick: 0, hitT: 0, wreckT: 0,
       boostT: 0, boostMul: 1, wallT: 0, finished: false, time: 0, ringCd: 0, jetT: 0, fireCd: 0, spinT: 0,
@@ -431,6 +431,7 @@ function updateItems(dt) {
     const p = track.at(it.s, it.lat);
     it.mesh.position.set(p.x, p.y + 2.3 + Math.sin(t * 2.5 + it.s) * 0.35, p.z);
     spin(it.mesh,t+it.s,camera);
+    if (race.count > 0) continue;
     for (const c of race.cars) {
       if (c.wreckT > 0 || c.jetT > 0 || c.finished) continue;
       let ds = Math.abs(c.s - it.s); ds = Math.min(ds, track.length - ds);
@@ -642,28 +643,36 @@ let camH = 0, camY = 0;
 
 function updateRace(dt) {
   const r = race;
-  const racing = r.count <= 0;
+  // Alleen de lichten, de camera en de omgeving lopen tijdens het aftellen.
   if (!$('chain').hidden) {
     $('chain').hidden=r.t>=r.chainUntil;
     $('fuse').style.transform='scaleX('+Math.max(0,(r.chainUntil-r.t)/7)+')';
   }
   if (r.count > 0) {
-    r.count -= dt;
-    const n = Math.ceil(r.count - 0.6);
+    r.count = Math.max(0, r.count - dt);
+    const n = Math.min(3, Math.ceil(r.count));
     if (n !== r.lastCount) { r.lastCount = n; if (n > 0) sfx.beep(); else sfx.go(); }
     $('count').textContent = n > 0 ? n : 'GO!';
     const lit = r.count <= 0 ? 0 : Math.min(5, Math.floor((3.6 - r.count) / 0.6) + 1);
     trackMesh.startLights.forEach((l, k) => l.material.color.setRGB(k < lit ? 4 : 0.2, k < lit ? 0.15 : 0.05, k < lit ? 0.15 : 0.05));
     $('count').hidden = false;
-    if (r.count <= 0) { r.lapStart = 0; trackMesh.startLights.forEach(l => l.material.color.setRGB(0.2, 0.05, 0.05)); }
+
   } else {
-    r.t += dt;
     if (r.count > -1) { r.count -= dt; if (r.count <= -1) $('count').hidden = true; }
   }
 
-  for (const c of r.cars) { (c.isPlayer ? updatePlayer : updateBot)(c, dt, racing); updateJet(c, dt); }
-  if (racing) { collide(); updateItems(dt); }
-  updateRockets(dt);
+  if (r.count <= 0) {
+    r.t += dt;
+    for (const c of r.cars) {
+      (c.isPlayer ? updatePlayer : updateBot)(c, dt, true);
+      updateJet(c, dt);
+    }
+    collide();
+    updateItems(dt);
+    updateRockets(dt);
+  } else {
+    updateItems(0);
+  }
   $('btnFire').hidden = !(r.player.jetT > 0) || r.player.finished;
   $('jetbar').hidden = !(r.player.jetT > 0);
   if (r.player.jetT > 0) $('jetfill').style.width = (r.player.jetT / JET_TIME * 100) + '%';

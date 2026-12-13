@@ -344,27 +344,47 @@ export function buildTrackMesh(tr) {
   g.add(ground);
 
   // ---- asfalt met reliëf ----
-  const roadTex = canvasTex(512, 512, (c, w, h) => {
-    c.fillStyle = '#4d5158'; c.fillRect(0, 0, w, h);
-    speckle(c, w, h, 14000, 2, ['rgba(0,0,0,0.12)', 'rgba(255,255,255,0.08)', 'rgba(120,110,100,0.15)']);
-    // Rubber richting de racelijn, fijne naden en afgesleten randen.
-    const wear=c.createLinearGradient(0,0,w,0);
-    for(const [p,a] of [[0,.5],[.09,0],[.28,.19],[.34,.22],[.48,.06],[.69,.2],[.76,.18],[.91,0],[1,.5]])
-      wear.addColorStop(p,'rgba(6,10,19,'+a+')');
-    c.fillStyle=wear; c.fillRect(0,0,w,h);
-    for(let i=0;i<110;i++){
-      c.fillStyle=i%2?'#ffffff08':'#08091016';
-      c.fillRect((i*137)%w,0,1+i%3,h);
+  // Aanlegnaden, steenslag en afgesleten verf. Zelfde patroon na elke herstart.
+  let grainSeed=1987;
+  const grain=()=> (grainSeed=grainSeed*16807%2147483647)/2147483647;
+  function grit(c,w,h,amount) {
+    const pixels=c.getImageData(0,0,w,h), d=pixels.data;
+    for(let i=0;i<d.length;i+=4){
+      const shade=(grain()+grain()-1)*amount;
+      d[i]+=shade; d[i+1]+=shade; d[i+2]+=shade;
     }
-    c.fillStyle = 'rgba(255,255,255,0.92)';
-    c.fillRect(w / 2 - 5, 0, 10, h / 2);
-    c.fillRect(8, 0, 10, h); c.fillRect(w - 18, 0, 10, h);
+    c.putImageData(pixels,0,0);
+  }
+  const roadTex=canvasTex(hi?1024:512,hi?1024:512,(c,w,h)=>{
+    c.save();c.scale(w/1024,h/1024);
+    const wear=c.createLinearGradient(0,0,1024,0);
+    for(const [x,col] of [[0,'#26282c'],[.065,'#565961'],[.23,'#464852'],[.41,'#383b42'],
+      [.5,'#42454d'],[.61,'#383b42'],[.79,'#4c4e55'],[.94,'#57595e'],[1,'#26282c']])
+      wear.addColorStop(x,col);
+    c.fillStyle=wear;c.fillRect(0,0,1024,1024);
+    for(let k=0;k<470;k++){
+      c.fillStyle=k%2?'#ffffff07':'#0303070e';
+      c.fillRect(grain()*1024,0,1+grain()*3,1024);
+    }
+    for(const x of [165,851]){
+      c.fillStyle='#15172177';c.fillRect(x,0,2,1024);
+      c.fillStyle='#a2a3ae55';c.fillRect(x+2,0,1,1024);
+    }
+    c.fillStyle='#ecece5';
+    for(const x of [10,1003])c.fillRect(x,0,11,1024);
+    for(let y=0;y<1024;y+=512)c.fillRect(508,y,8,198);
+    for(let i=0;i<3600;i++){
+      const side=grain()<.5,x=grain()**3*108;
+      c.fillStyle=i%4?'#17192199':'#aaa69c80';
+      c.fillRect(side?x:1024-x,grain()*1024,1+grain()*2,1+grain()*4);
+    }
+    c.restore();grit(c,w,h,49);
   });
   const roadNorm = hi ? normalFromHeight(256, 256, (c, w, h) => {
     c.fillStyle = '#808080'; c.fillRect(0, 0, w, h);
     speckle(c, w, h, 9000, 2, ['#000', '#fff', '#555', '#aaa']);
   }, 1.4) : null;
-  const road = new THREE.Mesh(strip(halfW, -halfW, 0.02, null, tr.step / 12), mat('std', { map: roadTex, normalMap: roadNorm, normalScale: 0.35, roughness: 0.95 }));
+  const road = new THREE.Mesh(strip(halfW, -halfW, 0.02, null, Math.round(tr.length/24)/n), mat('std', { map: roadTex, normalMap: roadNorm, normalScale: 0.26, roughness: 0.84 }));
   shadows(road, false, true);
   g.add(road);
 
@@ -400,11 +420,85 @@ export function buildTrackMesh(tr) {
     }
   }
 
-  // kerbs: rood/wit om de 4 m, iets verhoogd
-  const kerbCol = k => (Math.floor(k * tr.step / 4) % 2 ? [0.85, 0.06, 0.1] : [1, 1, 1]);
-  const kerbMat = mat('std', { vertexColors: true, roughness: 0.6 });
-  g.add(shadows(new THREE.Mesh(strip(halfW + 1.6, halfW, 0.07, kerbCol), kerbMat), false));
-  g.add(shadows(new THREE.Mesh(strip(-halfW, -halfW - 1.6, 0.07, kerbCol), kerbMat), false));
+  // Rood-witte betonblokken met contrastrijke voegen en een afgeschuinde rand.
+  const kerbTex=canvasTex(128,512,(c,w,h)=>{
+    for(let j=0;j<4;j++){
+      const y=j*128;
+      c.fillStyle=j%2?'#f3ede4':'#e21b27';c.fillRect(0,y,w,128);
+      c.fillStyle='#231f26';c.fillRect(0,y,w,3);
+      c.fillStyle='#ffffff88';c.fillRect(0,y+3,w,2);
+      for(let k=1;k<8;k++){
+        c.fillStyle='#17152642';c.fillRect(0,y+16*k,w,2);
+        c.fillStyle='#ffffff40';c.fillRect(0,y+16*k+2,w,1);
+      }
+    }
+    for(let i=0;i<950;i++){
+      c.fillStyle='#30272766';
+      c.fillRect(grain()**2*w,grain()*h,grain()*2,grain()*6);
+    }
+    for(const x of [14,27,42]){
+      c.fillStyle='#16141a36';c.fillRect(x,0,4,h);
+    }
+    grit(c,w,h,35);
+  });
+  const kerbMat=mat('std',{map:kerbTex,vertexColors:true,roughness:.71});
+  // Eén geïndexeerd profiel voor beide kanten, zonder extra werk per frame.
+  const profile=[[0,.022,.59],[.23,.105,1],[1.39,.146,.96],[1.6,.026,.55]];
+  const kp=[],ku=[],kc=[],ki=[];
+  for(const side of [-1,1])for(let k=0;k<=n;k++){
+    const i=k%n;
+    for(let j=0;j<profile.length;j++){
+      const [x,y,tint]=profile[j],off=side*(halfW+x),o=kp.length/3;
+      kp.push(px[i]+nx(i)*off,py[i]+y,pz[i]+nz(i)*off);
+      ku.push(x/1.6,k*Math.round(tr.length/8)/n);kc.push(tint,tint,tint);
+      if(k&&j){
+        const a=o-1-profile.length,b=a+1,d=o-1;
+        if(side<0)ki.push(a,d,b,b,d,o);else ki.push(a,b,d,b,o,d);
+      }
+    }
+  }
+  const kerbs=new THREE.BufferGeometry();
+  kerbs.setAttribute('position',new THREE.Float32BufferAttribute(kp,3));
+  kerbs.setAttribute('color',new THREE.Float32BufferAttribute(kc,3));
+  kerbs.setAttribute('uv',new THREE.Float32BufferAttribute(ku,2));
+  kerbs.setIndex(ki);kerbs.computeVertexNormals();
+  g.add(shadows(new THREE.Mesh(kerbs,kerbMat),false));
+
+  // Twee bandensporen lopen van buiten naar binnen bij harde remzones.
+  const rubber=canvasTex(128,128,(c,w,h)=>{
+    for(let x=0;x<w;x++){
+      const a=.27+grain()*.35;
+      const grad=c.createLinearGradient(0,0,0,h);
+      for(const [y,v] of [[0,0],[.28,a],[.72,a*.64],[1,0]])grad.addColorStop(y,'rgba(14,12,16,'+v+')');
+      c.fillStyle=grad;c.fillRect(x,0,1,h);
+    }
+  });
+  const rp=[],ru=[],ri=[];
+  const span=Math.round(44/tr.step);
+  for(let i=span;i<n-span;i++){
+    const q=i+Math.floor(span*.7);
+    const turn=tr.tx[i]*tr.tz[q]-tr.tz[i]*tr.tx[q];
+    if(Math.abs(turn)<.47)continue;
+    for(const wheel of [-1,1])for(let j=0;j<=span;j++){
+      const k=i+j-Math.round(span*.55),u=j/span;
+      const x=wheel*.94+Math.sign(turn)*halfW*(.55-.98*THREE.MathUtils.smoothstep(u,.13,1));
+      const o=rp.length/3;
+      for(const side of [-1,1]){
+        const off=x+side*.19;
+        rp.push(px[k]+nx(k)*off,py[k]+.034,pz[k]+nz(k)*off);
+        ru.push(side<0?0:1,u);
+      }
+      if(j)ri.push(o-2,o-1,o,o-1,o+1,o);
+    }
+    i+=span;
+  }
+  if(ri.length){
+    const rubberGeo=new THREE.BufferGeometry();
+    rubberGeo.setAttribute('position',new THREE.Float32BufferAttribute(rp,3));
+    rubberGeo.setAttribute('uv',new THREE.Float32BufferAttribute(ru,2));rubberGeo.setIndex(ri);
+    const rubberMat=new THREE.MeshBasicMaterial({map:rubber,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+    g.add(new THREE.Mesh(rubberGeo,rubberMat));
+  }
   const runMat = mat('std', { color: 0xc9c2a8, roughness: 1 });
   g.add(shadows(new THREE.Mesh(strip(W2, halfW + 1.6, 0.03, null), runMat), false));
   g.add(shadows(new THREE.Mesh(strip(-halfW - 1.6, -W2, 0.03, null), runMat), false));
