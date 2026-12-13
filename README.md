@@ -17,7 +17,7 @@ Speel op **https://dutchtrickle.github.io/TurboTommy/** (Chrome op de tablet), t
 - Houd je bij hoge snelheid lang een kant vast, dan ga je **driften**. Drift je lang genoeg, dan krijg je een drift boost.
 - Ram tegenstanders opzij tegen de muur of knal er hard op voor een **takedown**.
 - Pak een paars vliegtuigkristal en je bent 10 seconden een **straaljager**. Bochten gaan vanzelf. Stuur links en rechts voor de kristallen, en met de rode **VUUR**-knop rechts boven de stuurknop (of spatiebalk) schiet je raketten. Tegenstanders kunnen het kristal ook pakken.
-- 3 circuits: **Circuit Tommy** (getekend door Tommy zelf), **De Achtbaan** (met brug) en **Vulkaaneiland** (de vulkaan op en af). Tegen 11 computerauto's.
+- 5 circuits: **Circuit Tommy** (getekend door Tommy zelf), **De Achtbaan** (met brug), **Vulkaaneiland** (de vulkaan op en af), **Skyloop** (100 m hoge looping) en **Zandvoort** ([bron en licentie](docs/ZANDVOORT.md)). Tegen 11 computerauto's.
 - **Niveau 1 t/m 10:** winnen = moeilijker, buiten de top 3 = makkelijker. De tegenstanders stemmen hun tempo af op jouw snelste ronde.
 - In het menu: geluid aan/uit en beeld *Super*, *Mooi* (standaard) of *Snel*. Hapert het, dan schakelt het spel zelf terug. Je beste tijden worden bewaard.
 - In de **Garage** stel je je eigen racewagen samen: vorm, kleur, tweede kleur, patroon en neongloed. Of tik op *Verras me*.

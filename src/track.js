@@ -108,7 +108,61 @@ const EILAND = {
   stands: [[0.985, 1, 70], [0.985, -1, 70], [0.3, -1, 50]],
 };
 
-export const TRACKS = [TOMMY, ACHTBAAN, EILAND];
+const LOOP = {
+  id:'loop', name:'Skyloop', sub:'Ondersteboven op 100 meter', width:22, laps:2,
+  points:[[0,0],[0,-110],[0,-250],[0,-600],[0,-1120],[0,-1280],[0,-1420,32],
+    [90,-1530,66],[230,-1490,48],[305,-1300,4],[430,-1170,18],[588,-1090,78],
+    [645,-940,89],[560,-780,15],[380,-640,3],[322,-484,42],[480,-315,12],
+    [580,-134,0],[485,74],[273,160],[76,159],[0,94],[0,48]],
+  boosts:[.029,.32,.4,.51,.63,.74,.85,.946], rings:[.38,.68], stands:[[.984,1,55],[.016,-1,50]]
+};
+
+// Hartlijn en licentie in docs/ZANDVOORT.md. Positieve hoek helt naar rechts.
+const ZAND = {
+  id:'zandvoort', name:'Zandvoort', sub:'14 bochten door de duinen', width:18, laps:2,
+  points:[
+    [0,0,0],[109,-263,0],[151,-360,0],[160,-371,0],[173,-377,0],[187,-378,0],[199,-376,0],
+    [212,-368,0],[220,-357,0],[224,-344,0],[225,-330,0],[213,-302,0],[178,-218,0],[167,-179,0],
+    [163,-138,0],[165,-100,0],[161,-84,0],[153,-74,0],[136,-60,0],[118,-53,0],[67,-33,0.1],
+    [54,-23,0.1],[50,-9,0.2],[50,4,0.4],[55,17,0.7],[65,27,1.3],[77,32,2],[96,31,3.1],
+    [189,2,4.4],[232,-6,6],[269,-7,7.7],[301,-5,9.4],[332,0,10.8],[354,7,11.7],[391,15,12.1],
+    [424,18,11.8],[448,13,10.9],[476,5,9.7],[510,-12,8.2],[551,-38,6.7],[578,-51,5.5],[602,-58,4.5],
+    [634,-61,4],[660,-61,3.8],[765,-54,4],[789,-49,4.4],[812,-38,5],[827,-24,5.6],[838,-9,6.1],
+    [848,7,6.6],[853,26,6.9],[855,47,7],[853,67,6.9],[847,87,6.6],[834,109,6.1],[786,175,5.5],
+    [768,204,4.7],[728,291,4],[708,298,3.3],[684,301,2.6],[662,300,2],[635,295,1.5],[607,285,1.1],
+    [577,271,0.8],[547,250,0.5],[528,230,0.4],[525,217,0.3],[528,204,0.3],[540,188,0.4],[556,177,0.6],
+    [580,168,1],[621,162,1.4],[660,152,2.1],[696,138,3],[716,124,4],[724,107,5.3],[725,89,6.6],
+    [718,71,7.9],[702,54,9.2],[687,49,10.1],[609,40,10.8],[531,40,11],[448,50,10.8],[377,67,10.1],
+    [334,81,9.2],[286,99,7.9],[240,118,6.6],[203,141,5.3],[189,146,4],[179,145,3],[170,132,2.1],
+    [160,113,1.4],[147,105,0.9],[129,104,0.6],[112,112,0.4],[103,124,0.3],[99,137,0.3],[103,164,0.4],
+    [141,383,0.6],[142,398,0.9],[138,413,1.3],[131,426,1.8],[125,434,2.5],[109,445,3.2],[92,449,3.9],
+    [19,450,4.5],[4,449,4.9],[-17,446,5],[-39,438,4.9],[-58,430,4.5],[-82,411,3.9],[-98,390,3.2],
+    [-109,372,2.5],[-116,347,1.8],[-119,326,1.3],[-117,291,0.8],[-110,266,0.5],[-6,13,0.3]],
+  boosts:[.045,.158,.246,.343,.482,.652,.79,.96], rings:[.28,.824],
+  stands:[[.987,1,68],[.035,-1,82],[.08,-1,57]]
+};
+
+// Simulatie in uitgerolde baanruimte. Dezelfde lokale rotatie voor weg, auto en camera.
+function roadFrame(tr,s){
+  const q=new THREE.Quaternion(), origin=new THREE.Vector3(), delta=new THREE.Vector3();
+  const smooth=THREE.MathUtils.smoothstep;
+  if(tr.def===LOOP){
+    const t=Math.min(1,(s-165)/(100*Math.PI)), angle=t*2*Math.PI;
+    const fade=1-smooth(s,165+100*Math.PI,1120);
+    origin.z=-s;
+    q.setFromAxisAngle(new THREE.Vector3(1,0,0),angle);
+    delta.set(36*smooth(t,0,1),50*(1-Math.cos(angle)),50*(angle-Math.sin(angle))).multiplyScalar(fade);
+  }else{
+    const p=tr.at(s);
+    const bank=(a,b,c,d)=>smooth(s,a,b)*(1-smooth(s,c,d));
+    const degrees=5*bank(315,408,475,558)-18*bank(790,864,951,1050)+18*bank(3700,3820,3960,4100);
+    origin.set(p.x,p.y,p.z);
+    q.setFromAxisAngle(new THREE.Vector3(p.tx,0,p.tz),degrees*Math.PI/180);
+  }
+  return {q,move(v){return v.sub(origin).applyQuaternion(q).add(origin).add(delta)}};
+}
+
+export const TRACKS = [TOMMY, ACHTBAAN, EILAND, LOOP, ZAND];
 export const TRACK = TOMMY;
 
 const STEP = 2; // afstand tussen samples (m)
@@ -117,6 +171,12 @@ const STEP = 2; // afstand tussen samples (m)
 export function buildTrack(def = TRACK) {
   const pts = def.points.map(([x, z, y = 0]) => new THREE.Vector3(x, y, z));
   const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  if(def===LOOP || def===ZAND) curve.arcLengthDivisions=4096;
+  if(def===ZAND){
+    const scale=4259/curve.getLength();
+    pts.forEach(p=>p.multiplyScalar(scale));
+    curve.updateArcLengths();
+  }
   const length = curve.getLength();
   const n = Math.round(length / STEP);
   const px = new Float32Array(n), pz = new Float32Array(n), py = new Float32Array(n);
@@ -136,6 +196,9 @@ export function buildTrack(def = TRACK) {
   for (let i = 0; i < n; i++) { minX = Math.min(minX, px[i]); maxX = Math.max(maxX, px[i]); minZ = Math.min(minZ, pz[i]); maxZ = Math.max(maxZ, pz[i]); }
   const tr = {
     def, n, length, step, px, pz, py, tx, tz, halfW: def.width / 2,
+    frame(s){
+      if(def===LOOP ? s>=165 && s<1120 : def===ZAND && ((s>315&&s<558)||(s>790&&s<1050)||(s>3700&&s<4100)))return roadFrame(tr,s);
+    },
     bounds: { minX, maxX, minZ, maxZ, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2 },
     // zijwaartse normaal n = (-tz, tx); 'lat' is de afstand langs n
     nx: i => -tz[i], nz: i => tx[i],
@@ -228,6 +291,13 @@ export function buildTrackMesh(tr) {
   const hi = quality !== 'snel';
   const shadows = (m, cast = true, receive = true) => { m.castShadow = cast && hi; m.receiveShadow = receive && hi; return m; };
 
+  const dunes=tr.def===ZAND, looping=tr.def===LOOP;
+  const frames=Array.from({length:n},(_,i)=>tr.frame(i*tr.step));
+  const vertex=new THREE.Vector3();
+  function addPoint(out,i,x,y,z){
+    if(!frames[i])return out.push(x,y,z);
+    frames[i].move(vertex.set(x,y,z)).toArray(out,out.length);
+  }
   // strip-helper: band tussen zijwaartse offset a en b, op hoogte weg + dy; 'only' kiest welke stukken
   function strip(a, b, dy, colorFn, uvScale = 0, only = null, flip = false) {
     const pos = [], col = [], uv = [], idx = [];
@@ -237,7 +307,7 @@ export function buildTrackMesh(tr) {
       const inside = !only || only(i) || only((i + 1) % n) || only((i - 1 + n) % n);
       if (!inside) { prevIn = false; continue; }
       const y = py[i] + dy;
-      pos.push(px[i] + nx(i) * a, y, pz[i] + nz(i) * a, px[i] + nx(i) * b, y, pz[i] + nz(i) * b);
+      for(const o of [a,b])addPoint(pos,i,px[i]+nx(i)*o,y,pz[i]+nz(i)*o);
       const c = colorFn ? colorFn(k) : [1, 1, 1];
       col.push(...c, ...c);
       uv.push(0, k * uvScale, 1, k * uvScale);
@@ -261,7 +331,7 @@ export function buildTrackMesh(tr) {
       const inside = !only || only(i) || only((i + 1) % n) || only((i - 1 + n) % n);
       if (!inside) { prevIn = false; continue; }
       const x = px[i] + nx(i) * off, z = pz[i] + nz(i) * off;
-      pos.push(x, yBot(i), z, x, yTop(i), z);
+      addPoint(pos,i,x,yBot(i),z); addPoint(pos,i,x,yTop(i),z);
       uv.push(k * uvScale, 0, k * uvScale, 1);
       if (prevIn) { const o = v - 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
       v += 2; prevIn = true;
@@ -277,7 +347,10 @@ export function buildTrackMesh(tr) {
   // ---- heuvels en gras ----
   const b = tr.bounds;
   const island = tr.def.theme === 'eiland';
-  const terrainH = island
+  const terrainH = dunes ? (x,z)=>{
+    const t=THREE.MathUtils.smoothstep(tr.dist(x,z),halfW+3,56);
+    return (tr.roadY(x,z)-.7)*(1-t)+t*(3+23*fbm(x*.014,z*.014));
+  } : island
     ? (x, z) => { // vulkaan; vlak bij de weg sluit het terrein aan op de weg
       const d = tr.dist(x, z), base = volcanoH(x, z);
       const k = THREE.MathUtils.smoothstep(d, halfW + 3, halfW + 28);
@@ -289,7 +362,7 @@ export function buildTrackMesh(tr) {
       return ramp * (25 + 110 * fbm(x * 0.004, z * 0.004)) + THREE.MathUtils.smoothstep(d, halfW + 30, 200) * 3 * fbm(x * 0.03, z * 0.03);
     };
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 1700;
-  const segs = island ? (hi ? 296 : 182) : (hi ? 180 : 90);
+  const segs = island||dunes ? (hi ? 296 : 182) : (hi ? 180 : 90);
   const tg = new THREE.PlaneGeometry(size, size, segs, segs);
   tg.rotateX(-Math.PI / 2);
   const tp = tg.attributes.position, tcol = [];
@@ -306,12 +379,13 @@ export function buildTrackMesh(tr) {
       c.lerp(cRock, THREE.MathUtils.smoothstep(h, 40, 56) * 0.95).lerp(cAsh, THREE.MathUtils.smoothstep(h, 70, 120) * (0.6 + 0.4 * fbm(x * 0.05, z * 0.05)));
       if (r < 130) c.lerp(new THREE.Color(0x8a3a1a), Math.max(0, fbm(Math.atan2(z, x) * 8, r * 0.02) - 0.62) * 2.5 * (1 - r / 130)); // oude lavastromen
       c.lerp(cSand, THREE.MathUtils.smoothstep(r, 455, 485)).lerp(cWet, THREE.MathUtils.smoothstep(r, 505, 530));
-    } else c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02)).lerp(cHigh, Math.min(1, h / 120));
+    } else if(dunes)c=cSand.clone().lerp(cHigh,THREE.MathUtils.smoothstep(fbm(x*.03,z*.03),.36,.74));
+    else c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02)).lerp(cHigh, Math.min(1, h / 120));
     tcol.push(c.r, c.g, c.b);
   }
   // Houd elk terreinvlak dat onder een stuk asfalt of kerb valt volledig
   // onder het laagste uiteinde. Dit geldt ook tussen twee roosterpunten.
-  if(island){
+  if(island||dunes){
     const grid=(v,c)=>Math.floor(((v-c)/size+.5)*segs);
     const edge=halfW+2.7;
     for(let i=0;i<n;i++){
@@ -320,7 +394,7 @@ export function buildTrackMesh(tr) {
       const zs=[pz[i]-nz(i)*edge,pz[i]+nz(i)*edge,pz[j]-nz(j)*edge,pz[j]+nz(j)*edge];
       const x0=grid(Math.min(...xs),b.cx),x1=grid(Math.max(...xs),b.cx)+1;
       const z0=grid(Math.min(...zs),b.cz),z1=grid(Math.max(...zs),b.cz)+1;
-      const ceiling=Math.min(py[i],py[j])-.36;
+      const ceiling=Math.min(py[i],py[j])-.36-(dunes&&frames[i]?4:0);
       for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
         const k=z*(segs+1)+x;
         if(tp.getY(k)>ceiling)tp.setY(k,ceiling);
@@ -388,14 +462,20 @@ export function buildTrackMesh(tr) {
   shadows(road, false, true);
   g.add(road);
 
+  if(looping){
+    for(const side of [-1,1]){
+      const rail=strip(side*(halfW+2),side*(halfW+2.55),1.32,null,0,i=>!!frames[i]);
+      g.add(new THREE.Mesh(rail,new THREE.MeshBasicMaterial({color:side>0?0xff4075:0x00efff,side:THREE.DoubleSide})));
+    }
+  }
   // brug en talud
   const concrete = mat('std', { color: 0xb8b4ac, roughness: 0.95, side: THREE.DoubleSide });
-  const elevated = i => !island && py[i] > 0.3;
-  const high = i => !island && py[i] > 6;
+  const elevated = i => !island && !dunes && py[i] > 0.3;
+  const high = i => looping && frames[i] && i*tr.step<481 || !island && !dunes && py[i] > 6;
   const W2 = halfW + 2.6;
   g.add(shadows(new THREE.Mesh(strip(W2, -W2, -1.2, null, 0, high, true), concrete))); // onderkant brugdek
   for (const s of [1, -1]) {
-    if(island)g.add(new THREE.Mesh(wallGeo(s*W2,i=>py[i]-38,i=>py[i],0),concrete));
+    if(island||dunes)g.add(new THREE.Mesh(wallGeo(s*W2,i=>py[i]-(dunes?12:38),i=>py[i],0),concrete));
     // talud (dicht) waar de weg laag verhoogd is, brugrand waar hij hoog is
     g.add(shadows(new THREE.Mesh(wallGeo(s * W2, () => -0.5, i => py[i], 0, i => elevated(i) && !high(i)), concrete)));
     g.add(shadows(new THREE.Mesh(wallGeo(s * W2, i => py[i] - 1.2, i => py[i], 0, high), concrete)));
@@ -410,7 +490,7 @@ export function buildTrackMesh(tr) {
     return false;
   };
   for (let i = 0; i < n; i += 10) {
-    if (island || py[i] <= 3) continue;
+    if (island || dunes || py[i] <= 3) continue;
     for (const s of [1, -1]) {
       const x = px[i] + nx(i) * s * (halfW - 1), z = pz[i] + nz(i) * s * (halfW - 1);
       if (onOtherRoad(x, z, i)) continue;
@@ -449,7 +529,7 @@ export function buildTrackMesh(tr) {
     const i=k%n;
     for(let j=0;j<profile.length;j++){
       const [x,y,tint]=profile[j],off=side*(halfW+x),o=kp.length/3;
-      kp.push(px[i]+nx(i)*off,py[i]+y,pz[i]+nz(i)*off);
+      addPoint(kp,i,px[i]+nx(i)*off,py[i]+y,pz[i]+nz(i)*off);
       ku.push(x/1.6,k*Math.round(tr.length/8)/n);kc.push(tint,tint,tint);
       if(k&&j){
         const a=o-1-profile.length,b=a+1,d=o-1;
@@ -556,7 +636,7 @@ export function buildTrackMesh(tr) {
       for (let j = 0; j <= per; j++) {
         const i = (k0 + j) % n, f = j / per;
         const x = px[i] + nx(i) * off, z = pz[i] + nz(i) * off;
-        pos.push(x, py[i] + 0.05, z, x, py[i] + 1.0, z);
+        addPoint(pos,i,x,py[i]+.05,z); addPoint(pos,i,x,py[i]+1,z);
         const uu = u0 + (flipU ? 1 - f : f) * du;
         uv.push(uu, v0 + 0.004, uu, v0 + dv - 0.004);
         if (j > 0) { const o = v - 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); }
@@ -593,7 +673,7 @@ export function buildTrackMesh(tr) {
     // palen van het hek
     const postGeo = new THREE.CylinderGeometry(0.07, 0.07, 3.0, 6); postGeo.translate(0, 1.5, 0);
     const postsIdx = [];
-    for (let i = 0; i < n; i += 4) postsIdx.push(i);
+    for (let i = 0; i < n; i += 4) if(!frames[i])postsIdx.push(i);
     const posts = new THREE.InstancedMesh(postGeo, railMat, postsIdx.length * 2);
     const m4p = new THREE.Matrix4();
     postsIdx.forEach((i, k) => {
@@ -744,6 +824,7 @@ export function buildTrackMesh(tr) {
   // Circuitverlichting en schuine geleidepanelen geven snelheid en diepte.
   const posts=[],lamps=[], signs=[];
   for(let i=0;i<n;i+=Math.max(1,Math.round(58/tr.step))){
+    if(frames[i])continue;
     const j=(i+Math.round(24/tr.step))%n, bend=tr.tx[i]*tr.tz[j]-tr.tz[i]*tr.tx[j];
     const side=bend>0?1:-1;
     const p=tr.at(i*tr.step,side*(halfW+4.4));
@@ -876,6 +957,7 @@ export function buildTrackMesh(tr) {
   }
   const roadside=[];
   for(const side of [-1,1]) for(let s=0;s<tr.length;s+=7+rand()*7){
+    if(tr.frame(s)||dunes)continue;
     const p=tr.at(s,side*(halfW+9+rand()*13));
     const h=groundY(p.x,p.z);
     if(tr.dist(p.x,p.z)<halfW+7 || (island && (h<1 || h>42))) continue;
@@ -889,11 +971,12 @@ export function buildTrackMesh(tr) {
   for (let tries = 0; tries < 15000 && trees.length < maxTrees; tries++) {
     const x = b.minX - 420 + rand() * (b.maxX - b.minX + 840), z = b.minZ - 420 + rand() * (b.maxZ - b.minZ + 840);
     const d = tr.dist(x, z);
+    if(looping && Math.abs(x)<85 && z<0 && z>-1150)continue;
     if (d < halfW + 16 || d > 430) continue;
     if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 65 ** 2)) continue;
     trees.push([x, groundY(x, z), z, 0.7 + rand() * 0.9]);
   }
-  forest(g,tr,trees.concat(roadside),rand);
+  forest(g,tr,(dunes?trees.slice(0,27):trees).concat(roadside),rand);
 
   } else {
     // ---- zee ----

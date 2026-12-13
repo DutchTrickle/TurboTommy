@@ -130,6 +130,14 @@
     #classInfo{margin-top:.28em}
     #cards{flex-direction:column}.card{width:69vw}.card canvas{height:13vh;object-fit:contain}.card .nm{font-size:20px}
   }
+#pick{overflow:auto;justify-content:safe center;padding:2vh 0}
+  @media (orientation:landscape){
+    #cards{width:100%;gap:.65vw}
+    .card{width:19vw;padding:.65vw;border-radius:1.5vw}
+    .card canvas{height:20vh;object-fit:contain}
+    .card .nm{font-size:2vw}
+    .card .sub,.card .rec{font-size:clamp(11px,1.3vw,16px)}
+  }
 </style>
 </head>
 <body>
@@ -203,6 +211,6 @@
 </div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="src/main.js?v=091"></script>
+<script type="module" src="src/main.js?v=010"></script>
 </body>
 </html>

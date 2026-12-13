@@ -25,7 +25,7 @@ TT.showPicker()
 
 
 if(process.argv.includes('start')){
-  for(const id of ['tommy','achtbaan','eiland']){
+  for(const id of ['tommy','achtbaan','eiland','loop','zandvoort']){
     TT.startRace(id);
     TT.input.right=true;
     const r=TT.race;
@@ -46,6 +46,18 @@ if(process.argv.includes('start')){
   }
 }
 
+if(process.argv.includes('banen')){
+  for(const id of ['loop','zandvoort']){
+    TT.setMode('menu');TT.autopilot='knoppen';TT.startRace(id);
+    let inverted=false;
+    for(let i=0;i<60*300&&!TT.race.shown;i++){
+      TT.step(1/60,1);
+      if(TT.camera.up.y<-.99 && TT.race.player.mesh.position.y>98)inverted=true;
+    }
+    console.log(id,TT.track.length,TT.race.player.prog,TT.race.rank,inverted);
+    if(!TT.race.shown || (id==='loop'?!inverted:Math.abs(TT.track.length-4259)>.1))throw Error(id);
+  }
+}
 if(process.argv.includes('balans')){
   function run(mode,id,kind){
     TT.setMode('menu');TT.chooseClass(kind);TT.autopilot=mode;TT.startRace(id);
@@ -67,7 +79,7 @@ if(process.argv.includes('balans')){
 }
 
 // Alle driehoeken van het werkelijke asfalt bemonsteren, inclusief wegkanten.
-const {buildTrack,buildTrackMesh,TRACKS}=await import('../src/track.js?v=091');
+const {buildTrack,buildTrackMesh,TRACKS}=await import('../src/track.js?v=010');
 const gfx=await import('../src/gfx.js?v=08');
 for(const q of ['snel','mooi']){
  gfx.setQuality(q,new (await import('../vendor/three.module.js')).Scene(),TT.camera)

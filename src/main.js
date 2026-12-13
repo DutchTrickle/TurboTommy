@@ -1,11 +1,11 @@
 import { prize, spin } from './prizes.js';
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=091';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=010';
 import * as gfx from './gfx.js?v=08';
 import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=09';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=08';
 
-export const VERSION = '0.9.1';
+export const VERSION = '0.10.0';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -179,9 +179,9 @@ for (let i = 0; i < 80; i++) {
   smoke.push({ sp, life: 0, max: 1, vy: 0, grow: 1 });
 }
 let smokeIdx = 0;
-function puff(x, y, z, size = 1.2, life = 0.9, color = 0xdddddd, vy = 1.2, grow = 2.5) {
+function puff(progress, x, y, z, size = 1.2, life = 0.9, color = 0xdddddd, vy = 1.2, grow = 2.5) {
   const s = smoke[smokeIdx++ % smoke.length];
-  s.sp.position.set(x, y, z); s.sp.scale.setScalar(size); s.sp.material.color.setHex(color);
+  s.sp.position.set(x, y, z); track.frame(progress)?.move(s.sp.position); s.sp.scale.setScalar(size); s.sp.material.color.setHex(color);
   s.life = life; s.max = life; s.vy = vy; s.grow = grow; s.sp.visible = true;
 }
 function updateSmoke(dt) {
@@ -380,7 +380,7 @@ function updatePlayer(c, dt, racing) {
     race.shake = Math.min(0.6, race.shake + dt * 3);
     if (race.t - race.lastBuzz > 0.35) { if (navigator.vibrate) navigator.vibrate(25); race.lastBuzz = race.t; }
     if (race.t - race.lastWall > 0.5) { sfx.wall(); race.lastWall = race.t; }
-    if (Math.random() < 0.5) puff(c.x, c.y + 0.6, c.z, 1, 0.5, 0xffd27a, 2, 3);
+    if (Math.random() < 0.5) puff(c.s, c.x, c.y + 0.6, c.z, 1, 0.5, 0xffd27a, 2, 3);
     loc.lat = lat;
   }
   advance(c, loc.s);
@@ -392,7 +392,7 @@ function updatePlayer(c, dt, racing) {
   // rook bij driften
   if (c.drifting && c.driftT > 0.15 && Math.random() < 0.7) {
     const back = -1.6, side = (Math.random() < 0.5 ? -1 : 1) * 0.9;
-    puff(c.x + Math.sin(c.h) * back + Math.cos(c.h) * side, c.y + 0.4, c.z + Math.cos(c.h) * back - Math.sin(c.h) * side, 1.1, 0.8);
+    puff(c.s, c.x + Math.sin(c.h) * back + Math.cos(c.h) * side, c.y + 0.4, c.z + Math.cos(c.h) * back - Math.sin(c.h) * side, 1.1, 0.8);
   }
 }
 
@@ -430,6 +430,7 @@ function updateItems(dt) {
     }
     const p = track.at(it.s, it.lat);
     it.mesh.position.set(p.x, p.y + 2.3 + Math.sin(t * 2.5 + it.s) * 0.35, p.z);
+    track.frame(it.s)?.move(it.mesh.position);
     spin(it.mesh,t+it.s,camera);
     if (race.count > 0) continue;
     for (const c of race.cars) {
@@ -490,13 +491,15 @@ function updateRockets(dt) {
     const s = ((r.prog % L) + L) % L;
     const q = track.at(s, r.lat);
     r.mesh.position.set(q.x, q.y + 1.1, q.z);
-    r.mesh.rotation.y = Math.atan2(q.tx, q.tz);
-    if (Math.random() < 0.6) puff(q.x, q.y + 1.1, q.z, 0.7, 0.6, 0xcccccc, 0.5, 2);
+    r.mesh.rotation.set(0,Math.atan2(q.tx,q.tz),0);
+    const frame=track.frame(s);
+    if(frame){frame.move(r.mesh.position);r.mesh.quaternion.premultiply(frame.q);}
+    if (Math.random() < 0.6) puff(s, q.x, q.y + 1.1, q.z, 0.7, 0.6, 0xcccccc, 0.5, 2);
     let done = false;
     if (r.target && r.prog >= r.target.prog - 1 && Math.abs(r.lat - r.target.lat) < 2.6) { rocketHit(r, r.target); done = true; }
     else if (r.t > (r.target ? 4 : 1.6)) done = true;
     if (done) {
-      for (let i = 0; i < 8; i++) puff(q.x + (Math.random() - 0.5) * 2, q.y + 1 + Math.random() * 2, q.z + (Math.random() - 0.5) * 2, 2.2, 1.1, i % 2 ? 0xff8a2a : 0x666666, 2.5, 1.5);
+      for (let i = 0; i < 8; i++) puff(s, q.x + (Math.random() - 0.5) * 2, q.y + 1 + Math.random() * 2, q.z + (Math.random() - 0.5) * 2, 2.2, 1.1, i % 2 ? 0xff8a2a : 0x666666, 2.5, 1.5);
       scene.remove(r.mesh);
       race.rockets.splice(k, 1);
     }
@@ -536,7 +539,7 @@ function takedown(b) {
   giveBoost(race.player, 1.0, 1.4);
   race.shake = 0.8;
   if (navigator.vibrate) navigator.vibrate([40, 30, 80]);
-  for (let i = 0; i < 14; i++) puff(b.x + (Math.random() - 0.5) * 3, b.y + 0.5 + Math.random() * 2, b.z + (Math.random() - 0.5) * 3, 2, 1.4, i % 3 ? 0x555555 : 0xff8a2a, 3, 1.5);
+  for (let i = 0; i < 14; i++) puff(b.s, b.x + (Math.random() - 0.5) * 3, b.y + 0.5 + Math.random() * 2, b.z + (Math.random() - 0.5) * 3, 2, 1.4, i % 3 ? 0x555555 : 0xff8a2a, 3, 1.5);
 }
 
 function updateBot(c, dt, racing) {
@@ -552,7 +555,7 @@ function updateBot(c, dt, racing) {
     const q = track.at(c.s, c.lat);
     c.x = q.x; c.z = q.z; c.y = q.y; c.slope = q.slope;
     c.h += c.spinDir * dt * 9 * Math.max(0, c.wreckT - 1.4) / 1.4;
-    if (Math.random() < 0.3) puff(c.x, c.y + 0.8, c.z, 1.4, 1, 0x555555, 2, 1.5);
+    if (Math.random() < 0.3) puff(c.s, c.x, c.y + 0.8, c.z, 1.4, 1, 0x555555, 2, 1.5);
     if (c.wreckT <= 0) { c.wreckT = 0; c.kick = 0; c.lane = c.lat; }
     return;
   }
@@ -725,6 +728,8 @@ function updateRace(dt) {
       ud.jetFlame.scale.z = .7 + Math.random()*.6;
     }
     if (c.spinT > 0) c.mesh.rotation.y = c.h + (1.1 - c.spinT) * Math.PI * 2 / 1.1;
+    const frame=track.frame(c.s);
+    if(frame){frame.move(c.mesh.position);c.mesh.quaternion.premultiply(frame.q);}
     ud.body.rotation.z = -c.steer * 0.06;
     for (const w of ud.wheels) {
       w.children[0].rotation.x += c.v * dt / ud.radius;
@@ -738,6 +743,11 @@ function updateRace(dt) {
     marker.flashT=Math.max(0,marker.flashT-dt);
     marker.mesh.scale.setScalar(1+marker.flashT*.72);
     marker.mesh.position.y=marker.y+2.32+.25*Math.sin(t*2.5);
+    const frame=track.frame(marker.s);
+    if(frame){
+      const q=track.at(marker.s,marker.lat);
+      frame.move(marker.mesh.position.set(q.x,marker.mesh.position.y,q.z));
+    }
     spin(marker.mesh,t,camera);
   }
   trackMesh.crowdTime.value += dt;
@@ -752,7 +762,7 @@ function updateRace(dt) {
   camY = camSnap ? p.y : camY + (p.y + flight*.92 - camY) * Math.min(1, dt * (flight?12:6));
   camPos.set(p.x, camY + 3.03, p.z).addScaledVector(dir, -back);
   camLook.set(p.x, camY + 1.16, p.z).addScaledVector(dir, 7);
-  gfx.followSun(sun, p.x, p.y, p.z);
+
   camSnap = false;
   camera.position.copy(camPos);
   if (r.shake > 0) { camera.position.x += (Math.random() - 0.5) * r.shake; camera.position.y += (Math.random() - 0.5) * r.shake; r.shake = Math.max(0, r.shake - dt * 2); }
@@ -760,6 +770,14 @@ function updateRace(dt) {
     const ahead=track.at(p.s+20,p.lat);
     camLook.y+=flight*(ahead.y-p.y)*.83;
   }
+  camera.up.set(0,1,0);
+  const frame=track.frame(p.s);
+  if(frame){
+    frame.move(camera.position);frame.move(camLook);
+    camera.up.applyQuaternion(frame.q);
+  }
+  const center=p.mesh.position;
+  gfx.followSun(sun,center.x,center.y,center.z);
   camera.lookAt(camLook);
   const fov = 62 + Math.min(16, p.v * 0.16) + (p.boostT > 0 ? 8 : 0);
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
@@ -832,6 +850,7 @@ function applyPendingQuality() {
   buildWorld(trackId); buildGarage(); showQuality();
 }
 function setMode(m) {
+  camera.up.set(0,1,0);
   if (m !== 'race') applyPendingQuality();
   mode = m;
   $('menu').hidden = m !== 'menu';

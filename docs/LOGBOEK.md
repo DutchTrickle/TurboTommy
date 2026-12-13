@@ -2,6 +2,13 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.10.0 — Skyloop en Zandvoort (13 december 2026)
+
+- Skyloop heeft een verticale looping van 100 m met een zijwaarts verschoven uitgang, gekleurde geleiders en een reeks klimmen en afdalingen. De race en botsingen blijven in uitgerolde baanruimte. De weg, voertuigen, effecten en camera delen een lokale transformatie. De auto blijft ook bij lage snelheid op de baan. De uitloop is visueel ingekort.
+- Zandvoort volgt 118 punten van de [openbare hartlijn](ZANDVOORT.md), herschaald naar 4.259 m. De Hugenholtzbocht en de laatste bocht hellen tot 18 graden. Hoogtes, breedte en duinlandschap zijn benaderingen voor het spel.
+- Vijf baankaarten naast elkaar in liggende stand. Elke baan heeft eigen records.
+- Test met `node test/grandprix.mjs start banen` voor de start, jet, twee volledige races, de camerastand bovenin en de baanlengte. Geen WebGL-screenshots bij deze test omdat Playwright hier ontbreekt.
+
 ## v0.9.1 — Op de startstreep (13 december 2026)
 
 - Alle twaalf auto's blijven tijdens het aftellen op hun plek. De bots kiezen pas na het startsignaal een lijn. GO!, de starttoon en het doven van de lichten vallen nu samen met wegrijden.
