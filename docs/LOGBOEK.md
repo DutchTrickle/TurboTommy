@@ -2,6 +2,23 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.9 — Grand Prix (13 december 2026)
+
+Kies in het menu of de garage een klasse en start als zevende tussen elf rivalen. De **F1** heeft open wielen en stuurt het scherpst (223 km/u). **Endurance** is het snelst op rechte stukken (238 km/u). De **Road**-coupé trekt het snelst op, rijdt 209 km/u en houdt bij een tik tegen de vangrail meer snelheid vast. Snelheden zijn op vlak asfalt zonder boost.
+
+- Blauwe pijlen, gouden bliksem en een paars vliegtuig hebben nu allemaal dezelfde draaiende kristalkern en lichtboog. De symbolen blijven naar de camera gericht.
+- De jet vliegt tien seconden langs de baan, met handmatige zijwaartse besturing. Kruissnelheid 124 m/s (446 km/u), met extra boost 144 m/s (518 km/u). De golfbeweging per meter en de vertraging bergop zijn verwijderd. De jet vliegt over auto's heen en remt voor de landing.
+- De tribunes krijgen bewegende rijen supporters uit een voor Turbo Tommy gegenereerde transparante afbeelding. Verder zijn er lichtmasten, gele bochtpijlen, twaalf startvakken en een rondvliegend luchtschip.
+- Op Vulkaaneiland liggen de volledige terreinvlakken onder elk wegsegment lager dan het laagste wegeinde, met keerwanden aan de randen.
+
+### Techniek en controle
+
+`src/car.js` bewaart geometrie per klasse en vorm, `src/main.js` bevat de eigenschappen, de moeilijkheid en de vlieglijn. De bestaande recordsleutel blijft bij Endurance. F1 en Road hebben ieder een eigen achtervoegsel. Het spelersniveau is gedeeld. `src/prizes.js` beheert de drie kristallen.
+
+De JavaScript-simulaties uit balance.py en niveaus.py draaiden in Node met een vervangende DOM en renderer. Op niveau 4 met hele knopdrukken was de uitslag in één reeks zes keer eerste en drie keer tweede. Zonder sturen driemaal twaalfde. Ook twee reeksen van vijf races met niveau-aanpassing zijn uitgevoerd. Dit zijn steekproeven, pickups en bots maken elke race anders. De terreincontrole op 204.468 punten per stand gaf minimaal 51 cm ruimte op Snel en 57 cm op Mooi.
+
+Herhaal met Node 24 via `node test/grandprix.mjs balans` of zonder argument voor alleen de terreincontrole. De Playwright-runner bevat ook de drie menuvoorbeelden. Lokale Playwright en screenshots ontbreken in deze omgeving. FPS op de tablet is niet gemeten.
+
 ## v0.8.1 — Controle vanuit de rijcamera (13 december 2026)
 
 In de gepubliceerde v0.8 zijn de auto, vliegtuigpreview, start en een turbobocht op Circuit Tommy bekeken. Na die controle hebben de heuvels meer reliëf, volgen de boomvoeten de echte terreindriehoeken en komen de boostpluimen uit beide uitlaten. Bij hoge snelheid blijft de camera iets dichter achter de auto. De screenshotrunner neemt nu ook de vliegtuigpreview mee. Beeld en geluid op Tommy's eigen apparaat zijn nog niet beoordeeld.

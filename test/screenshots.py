@@ -15,6 +15,10 @@ async def main():
         await pg.goto(URL); await pg.wait_for_timeout(3500)
         shot = lambda name: pg.screenshot(path=OUT + name + '.png')
         await shot('1-menu')
+        for label in ('F1', 'Road', 'Endurance'):
+            await pg.get_by_role('button', name=label, exact=True).click()
+            await pg.wait_for_timeout(600)
+            await shot('1-' + label)
         await pg.click('#preview')
         await pg.wait_for_timeout(600)
         await shot('1b-straaljager')

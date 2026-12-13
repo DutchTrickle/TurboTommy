@@ -120,12 +120,62 @@ function line(points,r=.02){
 }
 const box=(x,y,z,w,h,d,rx=0,ry=0,rz=0)=>at(new THREE.BoxGeometry(w,h,d),x,y,z,rx,ry,rz);
 const cache=new Map();
-function prototype(id) {
-  if(cache.has(id))return cache.get(id);
-  const W=id==='beest'?1.14:id==='pijl'? .97:1.04;
+function prototype(id,kind) {
+  const key=kind+'-'+id;
+  if(cache.has(key))return cache.get(key);
+  const W=kind==='road'?1.04:kind==='f1'?1.113:id==='beest'?1.14:id==='pijl'? .97:1.04;
   const nose=id==='pijl'?2.94:id==='beest'?2.45:2.68;
   const roof=id==='beest'?1.36:1.23;
   const paint=[], trim=[], carbon=[], glass=[], tail=[], leds=[], steel=[];
+  if(kind==='f1'){
+    // Open cockpit, monocoque, blootliggende draagarmen en dubbele vleugels.
+    paint.push(loft([[-2.42,.27,.25,.5],[-1.85,.35,.19,.72],[-1.01,.45,.16,1.08],
+      [-.62,.49,.15,1.02],[-.2,.46,.165,.77],[.6,.41,.19,.73],[1.45,.259,.26,.61],[nose,.142,.25,.385]],.59),
+      loft([[-1.87,.056,.61,.8],[-.87,.193,.81,1.326],[-.59,.188,.84,1.32]],.8));
+    carbon.push(box(0,.134,-.29,1.81,.06,3.54),box(0,.165,nose-.245,2.19,.065,.63),
+      box(0,.803,-2.16,.101,1.09,.21),box(0,1.26,-2.206,2.14,.085,.49,-.13),
+      line([[-.386,.829,-.35],[-.427,1.096,.103],[0,1.058,.686],[.427,1.096,.103],[.386,.829,-.35]],.044),
+      line([[0,1.058,.686],[0,.695,.794]],.032));
+    trim.push(box(0,1.365,-2.365,2.145,.048,.224,-.22),box(0,.298,nose-.394,2.09,.063,.364,.24),
+      at(new THREE.SphereGeometry(.253,20,12),0,.968,.022));
+    glass.push(at(new THREE.SphereGeometry(.259,20,9,0,Math.PI*2,1.19,.617),0,.968,.022),
+      box(0,1.175,-.566,.244,.153,.075));
+    tail.push(box(0,.499,-2.447,.214,.16,.042));
+    for(const s of [-1,1]){
+      paint.push(loft([[-1.202,.124,.18,.45],[-.44,.32,.162,.76],[.24,.317,.235,.73],[.42,.264,.344,.652]],.57,s*.646));
+      carbon.push(box(.64*s,.504,.422,.446,.173,.032),box(s*1.07,1.194,-2.219,.042,.493,.639),
+        box(s*1.084,.247,nose-.246,.041,.301,.649));
+      for(const z of [-1.55,1.525])for(const a of [-1,1]){
+        carbon.push(line([[s*.24,.45,z+a*.53],[s*W,.424,z]],.039),
+          line([[s*.31,.58,z+a*.34],[s*W,.51,z]],.026));
+      }
+      steel.push(at(new THREE.TorusGeometry(.09,.022,6,16),s*.166,.386,-2.445));
+      leds.push(box(s*.911,.274,nose-.008,.257,.027,.039));
+      tail.push(box(s*1.061,1.202,-2.544,.039,.327,.031));
+    }
+  }else if(kind==='road'){
+    // Straatcoupé: hoge raamlijn, korte overhang, brede schouders en kofferspoiler.
+    paint.push(loft([[-2.38,.898,.289,.826],[-2.22,1.045,.172,1.01],[-1.52,1.13,.185,1.057],
+      [-.854,1.094,.147,1.018],[.639,1.057,.154,.971],[1.519,1.097,.161,.946],
+      [2.043,1.019,.157,.78],[nose-.226,.815,.18,.594]],.372),
+      loft([[-1.22,.49,.984,1.249],[-.81,.69,1.213,1.448],[-.28,.701,1.33,1.508],[.235,.657,1.316,1.47]],.54));
+    glass.push(loft([[-1.798,.777,.893,1.024],[-.858,.829,.909,1.439],[-.285,.84,.906,1.48],
+      [.212,.836,.89,1.46],[1.23,.805,.863,.963]],.412));
+    carbon.push(box(0,.357,nose-.206,1.283,.26,.062),box(0,.159,nose-.383,1.939,.081,.485),
+      box(0,.289,-2.383,1.825,.229,.104),box(0,.695,-2.39,1.809,.182,.06));
+    trim.push(box(0,.936,-2.314,1.981,.077,.23,-.27));
+    for(const s of [-1,1]){
+      paint.push(line([[s*.94,.932,-1.519],[s*.75,1.41,-.773],[s*.699,1.427,.197],[s*.87,.921,1.181]],.052));
+      carbon.push(box(.828*s,1.184,-.346,.049,.529,.081),box(1.055*s,.188,0,.112,.096,2.12),
+        box(1.06*s,.841,-.481,.071,.036,.218));
+      trim.push(box(s*1.067,1.024,.711,.256,.11,.182));
+      for(let k=0;k<2;k++){
+        leds.push(box(s*.655,.546+k*.052,nose-.19,.43,.028,.05,0,.084*s));
+        tail.push(box(s*.59,.674+k*.064,-2.433,.61,.028,.032));
+      }
+      steel.push(at(new THREE.TorusGeometry(.088,.022,8,20),s*.703,.302,-2.453));
+    }
+  }else{
   paint.push(loft([[-2.43,.93,.49,.79],[-2.26,1,.29,.88],[-1.88,.97,.22,.93],
     [-1.12,.84,.19,.92],[-.62,.83,.16,.85],[.2,.87,.15,.78],[.85,.88,.15,.70],
     [1.46,.86,.14,.59],[nose-.37,.98,.17,.48],[nose,.72,.24,.397]],.48));
@@ -165,6 +215,7 @@ function prototype(id) {
     steel.push(at(new THREE.TorusGeometry(.098,.019,8,24),s*.325,.415,-2.527));
     carbon.push(at(new THREE.CylinderGeometry(.104,.104,.18,24),s*.325,.415,-2.419,Math.PI/2));
   }
+  }
   const r=.429, tw=.207;
   const tyre=new THREE.LatheGeometry([[.284,-tw],[.367,-tw],[.412,-.181],[r,-.15],[r,.15],[.412,.181],[.367,tw],[.284,tw]].map(p=>new THREE.Vector2(...p)),36).rotateZ(Math.PI/2);
   const rim=at(new THREE.CylinderGeometry(.305,.305,.371,32),0,0,0,0,0,Math.PI/2);
@@ -177,7 +228,7 @@ function prototype(id) {
   const result={paint:planarUV(merge(paint),2.6,-2.5,3),trim:merge(trim),carbon:merge(carbon),glass:merge(glass),
     tail:merge(tail),leds:merge(leds),steel:merge(steel),tyre,rim,spokes:merge(spokes),r,tw,W,
     axles:merge([-1,1].flatMap(s=>[-1.55,1.525].map(z=>at(new THREE.CylinderGeometry(r,r,tw*2,16),s*W,r,z,0,0,Math.PI/2))))};
-  cache.set(id,result);return result;
+  cache.set(key,result);return result;
 }
 // TT-08. Eén gedeeld model, per laksoort samengevoegd.
 let airframe;
@@ -235,7 +286,7 @@ function aircraft() {
 export function buildCar(look) {
   const Lk = Object.assign({}, DEFAULT_LOOK, look);
   const c2 = Lk.color2 === 'auto' ? autoColor2(Lk.color) : Lk.color2;
-  const G=prototype(Lk.shape);
+  const G=prototype(Lk.shape,Lk.kind||'endurance');
   const car=new THREE.Group(),body=new THREE.Group();
   car.add(body);
   const paint=mat('paint',{map:patternTexture(Lk.pattern,Lk.color,c2)});
@@ -250,7 +301,8 @@ export function buildCar(look) {
   }
   // boost-vlam (alleen zichtbaar bij boost)
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 2.2, 3.0), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-  const boostGeo=merge([-1,1].map(s=>at(new THREE.ConeGeometry(.115,1.65,14,1,true),s*.325,0,-.825,-Math.PI/2)));
+  const exhaust=Lk.kind==='road' ? .703:Lk.kind==='f1' ? .166:.325;
+  const boostGeo=merge([-1,1].map(s=>at(new THREE.ConeGeometry(.115,1.65,14,1,true),s*exhaust,0,-.825,-Math.PI/2)));
   const pts=boostGeo.attributes.position, tints=[];
   for(let i=0;i<pts.count;i++){
     const v=Math.max(0,1+pts.getZ(i)/1.65);
@@ -259,7 +311,7 @@ export function buildCar(look) {
   boostGeo.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
   flameMat.vertexColors=true;
   const flame=new THREE.Mesh(boostGeo,flameMat);
-  flame.position.set(0,.415,-2.51);
+  flame.position.set(0,Lk.kind==='road' ? .30:.415,-2.45);
   flame.visible = false;
   body.add(flame);
 

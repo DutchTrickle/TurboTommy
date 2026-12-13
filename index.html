@@ -116,14 +116,27 @@
     #best{position:absolute;bottom:10%;max-width:95vw;font-size:3vw}
     .opts2{position:absolute;bottom:3%}.opts2 .mute{font-size:3vw}
   }
+  #menu{gap:2.1vh}
+  #classes{display:flex;gap:.45em}
+  #classes button{font-size:clamp(14px,1.55vw,24px);font-weight:850;font-style:italic;padding:.56em .84em;border:1px solid #5994c4;background:#091831e8;border-radius:8px}
+  #classes button[aria-pressed=true]{background:#5bedff;color:#021128;border-color:#94fcff}
+  #classInfo,.spec{color:#97eeff;font-size:clamp(12px,1.23vw,21px);margin-top:.55em;font-weight:650}
+  #pick{touch-action:pan-y}#cards{gap:1vw}.card{width:min(30vw,340px);padding:1vw}.card canvas{width:100%;height:auto}.card .nm{font-size:min(2.45vw,28px)}
+  @media(max-aspect-ratio:118/100){
+    #menu{padding:2vh 0;gap:1vh}#menu h1{font-size:min(12vw,7.5vh)}
+    #classSelect{text-align:center}#classes{justify-content:center}#classes button{padding:.42em .68em}
+    #classInfo{margin-top:.28em}
+    #cards{flex-direction:column}.card{width:69vw}.card canvas{height:13vh;object-fit:contain}.card .nm{font-size:20px}
+  }
 </style>
 </head>
 <body>
 <div id="app"></div>
 
 <div id="menu" class="screen">
-  <div class="edition">TT–08 &nbsp; / &nbsp; ENDURANCE</div>
+  <div class="edition">TT–09 &nbsp; / &nbsp; GRAND PRIX</div>
   <h1>TURBO<br><span>TOMMY</span></h1>
+  <div id="classSelect"><div id="classes"></div><div id="classInfo"></div></div>
   <button id="preview">Bekijk de straaljager</button>
   <div class="btns">
     <button class="big" id="btnRace">RACEN!</button>
@@ -188,6 +201,6 @@
 </div>
 
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
-<script type="module" src="src/main.js?v=081"></script>
+<script type="module" src="src/main.js?v=09"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
+import { prize, spin } from './prizes.js';
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=081';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=09';
 import * as gfx from './gfx.js?v=08';
-import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=081';
+import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=09';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=08';
 
-export const VERSION = '0.8.1';
+export const VERSION = '0.9';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -110,9 +111,29 @@ window.addEventListener('keydown', e => { keys[e.key] = true; if (e.key === 'Esc
 window.addEventListener('keyup', e => { keys[e.key] = false; });
 
 // ---------- race ----------
-const MAX = 58;        // topsnelheid m/s (~210 km/u)
-const ACC = 16;        // optrekken
-const TURN = 1.75;     // draaisnelheid rad/s
+const classes=[
+  {id:'f1',name:'F1',speed:62,acc:15,turn:2.04,loss:.045,grip:13,hit:.47,tip:'Scherp door de bocht'},
+  {id:'endurance',name:'Endurance',speed:66,acc:14,turn:1.69,loss:.083,grip:10,hit:.55,tip:'Hoogste topsnelheid'},
+  {id:'road',name:'Road',speed:58,acc:23,turn:1.86,loss:.062,grip:11,hit:.76,tip:'Snelle start · sterk bij botsingen'}
+];
+const spec=()=>classes.find(c=>c.id===look.kind)||classes[1];
+look.kind=spec().id;
+const MAX=58, ACC=16; // referentie voor bots, audio en effecten
+function chooseClass(id){
+  if(mode==='race'||!classes.some(c=>c.id===id))return;
+  look.kind=id;store.set('look',look);previewJet=false;
+  $('preview').textContent='Bekijk de straaljager';
+  refreshGarageCar();showBest();
+}
+function classBar(){
+  const el=$('classes');el.innerHTML='';
+  for(const k of classes){
+    const btn=document.createElement('button');btn.textContent=k.name;
+    btn.setAttribute('aria-pressed',String(look.kind===k.id));
+    btn.onclick=()=>chooseClass(k.id);el.appendChild(btn);
+  }
+  $('classInfo').textContent=spec().tip+' · '+Math.round(spec().speed*3.6)+' km/u';
+}
 const CAR_R = 1.7;     // botsstraal
 const BOTS = [
   { name: 'Bliksem', skill: 0.99, look: { shape: 'pijl', color: '#1e88ff', color2: 'auto', pattern: 'dubbel', glow: '#00e5ff' } },
@@ -122,16 +143,19 @@ const BOTS = [
   { name: 'Storm', skill: 0.94, look: { shape: 'bolide', color: '#9b30ff', color2: 'auto', pattern: 'geen', glow: '#ff2bd6' } },
   { name: 'Donder', skill: 0.92, look: { shape: 'beest', color: '#222631', color2: '#ffd400', pattern: 'pijlen', glow: '#ffe600' } },
   { name: 'Vlam', skill: 0.9, look: { shape: 'pijl', color: '#ff2bd6', color2: '#ffffff', pattern: 'dubbel', glow: 'uit' } },
+  ...['Nova','Orkaan','Racer X','Phoenix'].map((name,i)=>({name,skill:[1,.986,.969,.944][i],
+    look:{shape:['pijl','beest','bolide','pijl'][i],color:['#00c7ed','#bb162a','#ffce21','#19ba73'][i],color2:'#15182b',pattern:'dubbel',glow:'uit'}}))
 ];
-const PLAYER_GRID = 4; // startplek van de speler (0 = pole position): 5e van de 8
+BOTS.forEach((bot,i)=>bot.look.kind=classes[i%3].id);
+const PLAYER_GRID=6; // zevende van twaalf
 
 // ---------- moeilijkheid: niveau 1 t/m 10, past zich aan na elke race ----------
 const MIN_LEVEL = 1, MAX_LEVEL = 10;
 let level = store.get('level', 4);
-const levelSpeed = lv => 0.9 + 0.025 * lv; // zonder rondetijd: niveau 4 = de standaard-balans
+const levelSpeed = lv => 1.115 + (lv-4)*(lv<4 ? .083 : .043); // zonder rondetijd: niveau 4 = de standaard-balans
 // Met een eigen snelste ronde op dit circuit: de snelste tegenstander mikt op (snelste ronde x paceFactor).
 // Niveau 4 = 3% langzamer dan je snelste ronde (een goede gewone ronde), elk niveau 2% sneller of langzamer.
-const paceFactor = lv => 1.11 - 0.02 * lv;
+const paceFactor = lv => 1.035 - (lv-4)*(lv<4 ? .075 : .026);
 
 let race = null;
 let mode = 'menu'; // menu | garage | race
@@ -195,7 +219,7 @@ function startRace(id = trackId) {
     const p = track.at(prog, lat);
     const h = angOf(p.tx, p.tz);
     cars.push({
-      isPlayer, mesh, name: isPlayer ? 'Jij' : e.name, skill: isPlayer ? 1 : e.skill * levelSpeed(level),
+      tune:isPlayer?spec():classes.find(k=>k.id===e.look.kind), isPlayer, mesh, name: isPlayer ? 'Jij' : e.name, skill: isPlayer ? 1 : e.skill * levelSpeed(level),
       x: p.x, z: p.z, y: p.y, slope: 0, h, vh: h, v: 0, steer: 0, hold: 0, drifting: false, driftT: 0, driftDir: 0,
       s: ((prog % L) + L) % L, lat, prog, hint: p.i,
       lane: lat, laneT: 2 + Math.random() * 3, kick: 0, hitT: 0, wreckT: 0,
@@ -216,7 +240,7 @@ function startRace(id = trackId) {
   $('chain').hidden=true;
   race = { chain:0, chainUntil:0, longest:0, paceTarget, cars, player, t: 0, count: 3.6, lastCount: 4, lap: 0, lapStart: 0, bestLap: null, endT: 0, shake: 0, lastBuzz: 0, lastWall: 0, takedowns: 0, rank: PLAYER_GRID + 1 };
   race.items = []; race.rockets = [];
-  for (let k = 0; k < 3; k++) { const it = { mesh: makeItemMesh(), active: false, respawnT: 0, s: 0, lat: 0 }; scene.add(it.mesh); race.items.push(it); placeItem(it); }
+  for (let k = 0; k < 3; k++) { const it = { mesh: prize('jet'), active: false, respawnT: 0, s: 0, lat: 0 }; scene.add(it.mesh); race.items.push(it); placeItem(it); }
   $('result').hidden = true;
   setMode('race');
   camSnap = true;
@@ -247,14 +271,15 @@ function pickups(c) {
   if (c.ringCd > 0) return;
   for (const b of trackMesh.boosts) {
     let ds = Math.abs(c.s - b.s); ds = Math.min(ds, track.length - ds);
-    if (ds < 6 && Math.abs(c.lat - b.lat) < 3.5) {
+    if (ds < 3.6 && Math.abs(c.lat - b.lat) < 3.5) {
+      c.ringCd=.35;if(c.isPlayer)b.flashT=.6;
       if (c.isPlayer && c.boostT < 0.2) { stunt(); sfx.boost(); flash('BOOST!'); }
       giveBoost(c, 1.3, c.isPlayer ? 1.5 : 1.4);
     }
   }
   for (const r of trackMesh.rings) {
     let ds = Math.abs(c.s - r.s); ds = Math.min(ds, track.length - ds);
-    if (ds < 3 && Math.abs(c.lat - r.lat) < 6) {
+    if (ds < 3.6 && Math.abs(c.lat - r.lat) < 4.1) {
       c.ringCd = 1;
       giveBoost(c, c.isPlayer ? 2.4 : 1.8, c.isPlayer ? 1.8 : 1.6);
       if (c.isPlayer) { stunt(); sfx.turbo(); flash('TURBO!'); r.flashT = 0.6; }
@@ -271,6 +296,7 @@ function endDrift(c) {
 }
 
 function updatePlayer(c, dt, racing) {
+  const {speed:MAX,acc:ACC,turn:TURN,grip,loss,hit}=c.tune;
   // stuurinput: +1 = links
   let target = 0;
   if (racing && !c.finished) target = (input.left || keys.ArrowLeft || keys.a ? 1 : 0) - (input.right || keys.ArrowRight || keys.d ? 1 : 0);
@@ -291,6 +317,20 @@ function updatePlayer(c, dt, racing) {
   c.steer += (target - c.steer) * Math.min(1, dt * 8);
   c.ringCd = Math.max(0, c.ringCd - dt);
 
+  // In vlucht regelt het circuit de koers. Besturing kiest de vlieglijn.
+  if(c.jetT>0){
+    const cruise=c.boostT>0?144:124;
+    const goal=THREE.MathUtils.lerp(MAX,cruise,THREE.MathUtils.smoothstep(c.jetT,0,.78));
+    c.v+=THREE.MathUtils.clamp(goal-c.v,-104*dt,96*dt);
+    c.boostT=Math.max(0,c.boostT-dt);
+    c.lat=THREE.MathUtils.clamp((c.lat-c.steer*17*dt)*Math.exp(-dt*(c.jetT<1?1.7:.12)),-track.halfW+2,track.halfW-2);
+    advance(c,(c.s+c.v*dt)%track.length);
+    const q=track.at(c.s,c.lat),a=track.at(c.s-9),b=track.at(c.s+9);
+    c.x=q.x;c.z=q.z;c.hint=q.i;
+    c.h=c.vh=angOf(b.x-a.x,b.z-a.z);
+    c.y=(a.y+2*q.y+b.y)*.25;c.slope=(b.y-a.y)/18;
+    pickups(c);return;
+  }
   // driften: lang een kant vasthouden bij hoge snelheid
   c.hold = Math.abs(target) > 0.6 ? c.hold + dt : 0;
   if (!window.TT?.noDrift && !c.drifting && c.hold > 0.3 && c.v > MAX * 0.55) { c.drifting = true; c.driftDir = Math.sign(target); c.driftT = 0; }
@@ -299,18 +339,21 @@ function updatePlayer(c, dt, racing) {
     if (Math.abs(target) < 0.3 || Math.sign(target) !== c.driftDir || c.v < MAX * 0.35) endDrift(c);
   }
 
-  let vt = racing ? MAX * (1 - 0.08 * Math.abs(c.steer) - (c.drifting ? 0.08 : 0)) : 0;
+  let vt = racing ? MAX * (1 - loss * Math.abs(c.steer) - (c.drifting ? 0.08 : 0)) : 0;
   if (c.boostT > 0) { c.boostT -= dt; vt = MAX * c.boostMul; }
-  if (c.jetT > 0) vt = Math.max(vt, MAX * 1.3);
   vt *= 1 - Math.max(-0.2, Math.min(0.2, c.slope * 1.6)); // bergop langzamer, bergaf sneller
-  if (c.wallT > 0) { c.wallT -= dt; vt *= 0.55; }
+  if (c.wallT > 0) { c.wallT -= dt; vt *= hit; }
   if (c.spinT > 0) { c.spinT -= dt; vt = MAX * 0.3; target = 0; c.steer = 0; }
-  c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt * (c.boostT > 0 || c.jetT > 0 ? 3 : 1), vt - c.v));
+  c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt * (c.boostT > 0 ? 3 : 1), vt - c.v));
 
-  const turn = TURN * (c.drifting ? 1.3 : 1) * Math.min(1, c.v / 15);
+  // Geef bij correct insturen wat extra stuuruitslag in krappe haarspelden.
+  const exit=track.at(c.s+Math.min(31,c.v*.43));
+  const bend=wrapAng(angOf(exit.tx,exit.tz)-c.h);
+  const assist=1+.64*THREE.MathUtils.smoothstep(bend*c.steer,.21,1.05);
+  const turn = TURN * assist * (c.drifting ? 1.3 : 1) * Math.min(1, c.v / 15);
   c.h += c.steer * turn * dt;
   // grip: de rijrichting volgt de neus; tijdens driften glijdt de auto
-  c.vh += wrapAng(c.h - c.vh) * Math.min(1, (c.drifting ? 6 : 10) * dt);
+  c.vh += wrapAng(c.h - c.vh) * Math.min(1, (c.drifting ? 6 : grip) * dt);
 
   // stuurhulp: zonder input draait de auto rustig mee met de baan
   const tp = track.at(c.s);
@@ -328,6 +371,8 @@ function updatePlayer(c, dt, racing) {
     const lat = Math.sign(loc.lat) * lim;
     const p = track.at(loc.s, lat);
     c.x = p.x; c.z = p.z;
+    // Doorschuren langs een vangrail kost meer snelheid dan een tik.
+    if(c.wallT>.32)c.v*=Math.exp(-1.85*dt);
     c.wallT = 0.4; // muur raken remt af, maar je blijft niet hangen
     const d = wrapAng(ta - c.h);
     c.h += d * 6 * dt; c.vh += wrapAng(ta - c.vh) * 6 * dt;
@@ -363,32 +408,12 @@ function advance(c, sNew) {
 
 // ---------- straaljager-upgrade en raketten ----------
 const JET_TIME = 10;
-const itemGeo = new THREE.OctahedronGeometry(1.3, 0);
-const itemRingGeo = new THREE.TorusGeometry(1.9, 0.12, 8, 40);
-const jetIconTex = (() => {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#ffffff'; g.translate(64, 64);
-  g.beginPath(); // straaljager van boven
-  g.moveTo(0, -54); g.lineTo(8, -20); g.lineTo(52, 10); g.lineTo(52, 22); g.lineTo(8, 10); g.lineTo(6, 34); g.lineTo(20, 46); g.lineTo(20, 54);
-  g.lineTo(0, 48); g.lineTo(-20, 54); g.lineTo(-20, 46); g.lineTo(-6, 34); g.lineTo(-8, 10); g.lineTo(-52, 22); g.lineTo(-52, 10); g.lineTo(-8, -20); g.closePath(); g.fill();
-  return new THREE.CanvasTexture(cv);
-})();
-function makeItemMesh() {
-  const grp = new THREE.Group();
-  const crystal = new THREE.Mesh(itemGeo, new THREE.MeshStandardMaterial({ color: 0x3fd0ff, emissive: 0x1a8cff, emissiveIntensity: 1.6, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 }));
-  const ring = new THREE.Mesh(itemRingGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, 0.2) }));
-  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: jetIconTex, color: 0xffffff, depthTest: false }));
-  icon.scale.setScalar(1.6);
-  grp.add(crystal, ring, icon);
-  grp.userData = { crystal, ring };
-  return grp;
-}
 function placeItem(it, avoidS = null) {
   // willekeurige plek op de baan, niet vlak bij de start en niet vlak bij de vorige plek
   for (let k = 0; k < 20; k++) {
     const s = track.length * (0.06 + Math.random() * 0.9);
     if (avoidS !== null && Math.abs(s - avoidS) < 150) continue;
+    if(trackMesh.boosts.some(b=>Math.abs(b.s-s)<28)||trackMesh.rings.some(b=>Math.abs(b.s-s)<28))continue;
     if (race && race.items.some(o => o !== it && o.active && Math.abs(o.s - s) < 120)) continue;
     it.s = s; break;
   }
@@ -405,12 +430,11 @@ function updateItems(dt) {
     }
     const p = track.at(it.s, it.lat);
     it.mesh.position.set(p.x, p.y + 2.3 + Math.sin(t * 2.5 + it.s) * 0.35, p.z);
-    it.mesh.userData.crystal.rotation.y += dt * 2.2; it.mesh.userData.crystal.rotation.x += dt * 0.9;
-    it.mesh.userData.ring.rotation.x = Math.PI / 2 + Math.sin(t * 1.7) * 0.4; it.mesh.userData.ring.rotation.z += dt * 1.5;
+    spin(it.mesh,t+it.s,camera);
     for (const c of race.cars) {
       if (c.wreckT > 0 || c.jetT > 0 || c.finished) continue;
       let ds = Math.abs(c.s - it.s); ds = Math.min(ds, track.length - ds);
-      if (ds < 3.5 && Math.abs(c.lat - it.lat) < 3.2) {
+      if (ds < 3.7 && Math.abs(c.lat - it.lat) < 3.2) {
         it.active = false; it.mesh.visible = false; it.respawnT = 5 + Math.random() * 5;
         giveJet(c);
         break;
@@ -419,6 +443,8 @@ function updateItems(dt) {
   }
 }
 function giveJet(c) {
+  c.hold=0;c.spinT=0;c.drifting=false;c.driftT=0;c.wallT=0;c.kick=0;
+  if(c.isPlayer)race.shake=0;
   c.jetT = JET_TIME; c.fireCd = 0.6;
   c.mesh.userData.jet.visible = true;
   if (c.isPlayer) { stunt(); flash('STRAALJAGER!'); sfx.turbo(); trackMesh.crowdExcite.value = 0.9; }
@@ -476,6 +502,7 @@ function updateRockets(dt) {
   }
 }
 function rocketHit(r, tg) {
+  tg.jetT=0;
   sfx.crash();
   if (tg.isPlayer) {
     // geraakt: even tollen en snelheid kwijt, maar je ligt er niet uit
@@ -533,20 +560,21 @@ function updateBot(c, dt, racing) {
     c.paceT += dt; c.paceD += c.v * dt;
     if (c.paceT >= 4) {
       const want = race.paceTarget * c.rel, got = c.paceD / c.paceT;
-      c.pace = Math.max(0.6, Math.min(1.35, c.pace * Math.max(0.92, Math.min(1.08, 1 + 0.7 * (want - got) / want))));
+      c.pace = Math.max(0.43, Math.min(1.42, c.pace * Math.max(0.92, Math.min(1.08, 1 + 0.7 * (want - got) / want))));
       c.paceT = 0; c.paceD = 0;
     }
   }
-  let vt = racing ? MAX * c.skill * c.pace : 0;
-  if (c.jetT > 0) vt *= 1.22;
+  let vt = racing ? MAX * c.skill * c.pace * (trackId==='tommy' ? .968:1.04) : 0;
   vt *= 1 - Math.min(0.42, curvatureAhead(c.s) * 0.4);
   vt *= 1 - Math.max(-0.2, Math.min(0.2, c.slope * 1.6)); // bergop langzamer, bergaf sneller
   // elastiek: niet eindeloos ver weg rijden, niet te ver achterblijven
   const gap = c.prog - p.prog;
-  if (gap > 150) vt *= 0.93; else if (gap < -120) vt *= 1.08;
+  if(gap>150)vt*=.935;else if(gap< -120)vt*=1.108;
   if (c.boostT > 0) { c.boostT -= dt; vt = MAX * c.boostMul; }
+  if(c.jetT>0)vt=c.boostT>0?113:99;
+  if(level<4)vt*=.82+.045*level;
   if (c.wallT > 0) { c.wallT -= dt; vt *= 0.6; }
-  c.v += Math.max(-ACC * 2 * dt, Math.min(ACC * dt, vt - c.v));
+  c.v += Math.max(-ACC * 2 * dt, Math.min((c.jetT>0?80:c.tune.acc) * dt, vt - c.v));
 
   c.laneT -= dt;
   if (c.laneT < 0) { c.lane = (Math.random() * 2 - 1) * (track.halfW - 4); c.laneT = 2 + Math.random() * 4; }
@@ -581,7 +609,7 @@ function collide() {
   const cs = race.cars;
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
     const a = cs[i], b = cs[j];
-    if (a.wreckT > 0 || b.wreckT > 0 || Math.abs(a.y - b.y) > 3) continue;
+    if (a.jetT>0 || b.jetT>0 || a.wreckT > 0 || b.wreckT > 0 || Math.abs(a.y - b.y) > 3) continue;
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
     if (d <= 0 || d >= CAR_R * 2) continue;
     const ux = dx / d, uz = dz / d, push = CAR_R * 2 - d;
@@ -682,8 +710,8 @@ function updateRace(dt) {
     } else { c.mesh.rotation.z = 0; }
     if (c.jetT > 0) {
       const tIn = Math.min(1, (JET_TIME - c.jetT) * 3, c.jetT * 2); // in- en uitvliegen
-      c.mesh.position.y += tIn * (0.9 + Math.sin(performance.now() / 180 + c.s) * 0.12);
-      c.mesh.rotation.z = -c.steer * 0.25 * tIn; // inhellen in de bocht
+      c.mesh.position.y += tIn * (1.55);
+      c.mesh.rotation.z = -c.steer * 0.36 * tIn; // inhellen in de bocht
       ud.jet.scale.set(.36+.64*tIn,1,.65+.35*tIn);
       ud.jetFlame.scale.z = .7 + Math.random()*.6;
     }
@@ -696,26 +724,33 @@ function updateRace(dt) {
     ud.flame.visible = c.boostT > 0;
     if (c.boostT > 0) ud.flame.scale.z=.7 + Math.random()*.6*c.boostMul;
   }
-  for (const ring of trackMesh.rings) {
-    ring.torus.rotation.z += dt * 2;
-    ring.flashT = Math.max(0, (ring.flashT || 0) - dt);
-    ring.mesh.scale.setScalar(1 + ring.flashT * 0.5);
+  for(const list of [trackMesh.boosts,trackMesh.rings])for(const marker of list){
+    const t=r.t+marker.s;
+    marker.flashT=Math.max(0,marker.flashT-dt);
+    marker.mesh.scale.setScalar(1+marker.flashT*.72);
+    marker.mesh.position.y=marker.y+2.32+.25*Math.sin(t*2.5);
+    spin(marker.mesh,t,camera);
   }
   trackMesh.crowdTime.value += dt;
   trackMesh.crowdExcite.value = Math.max(0.25, trackMesh.crowdExcite.value - dt * 0.3);
   updateEngine(Math.min(1.3, p.v / MAX), p.drifting ? 1 : 0, true, p.boostT > 0, trackMesh.crowdExcite.value - 0.25, r);
 
   // camera achter de auto: volgt de rijrichting (zo zie je de drift), afstand blijft gelijk
-  camH = camSnap ? p.vh : camH + wrapAng(p.vh - camH) * Math.min(1, dt * 5);
+  const flight=Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
+  camH = camSnap ? p.vh : camH + wrapAng(p.vh - camH) * Math.min(1, dt * (flight?13:5));
   const dir = new THREE.Vector3(Math.sin(camH), 0, Math.cos(camH));
-  const back = 8.5 + p.v * 0.011 + 2.3*Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
-  camY = camSnap ? p.y : camY + (p.y - camY) * Math.min(1, dt * 6);
+  const back = 8.5 + p.v * 0.011 + 2.3*flight;
+  camY = camSnap ? p.y : camY + (p.y + flight*.92 - camY) * Math.min(1, dt * (flight?12:6));
   camPos.set(p.x, camY + 3.03, p.z).addScaledVector(dir, -back);
   camLook.set(p.x, camY + 1.16, p.z).addScaledVector(dir, 7);
   gfx.followSun(sun, p.x, p.y, p.z);
   camSnap = false;
   camera.position.copy(camPos);
   if (r.shake > 0) { camera.position.x += (Math.random() - 0.5) * r.shake; camera.position.y += (Math.random() - 0.5) * r.shake; r.shake = Math.max(0, r.shake - dt * 2); }
+  if(flight){
+    const ahead=track.at(p.s+20,p.lat);
+    camLook.y+=flight*(ahead.y-p.y)*.83;
+  }
   camera.lookAt(camLook);
   const fov = 62 + Math.min(16, p.v * 0.16) + (p.boostT > 0 ? 8 : 0);
   if (Math.abs(camera.fov - fov) > 0.1) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
@@ -806,6 +841,7 @@ function togglePause() {
 }
 
 function showBest() {
+  classBar();
   const b = bestOf(trackId), name = (TRACKS.find(t => t.id === trackId) || TRACKS[0]).name;
   $('best').innerHTML = b.total ? `${name}: record <b>${fmt(b.total)}</b> &nbsp; snelste ronde <b>${fmt(b.lap)}</b>` : 'Nog geen record. Ga racen!';
 }
@@ -841,6 +877,8 @@ function buildGarageUI() {
     r.appendChild(wrap); el.appendChild(r);
   };
   const sw = (b, c) => { b.className = 'sw'; b.style.background = c; };
+  row('Klasse',classes,(b,k)=>{b.textContent=k.name;},k=>k.id===look.kind,k=>{look.kind=k.id;});
+  const help=document.createElement('div');help.className='spec';help.textContent=spec().tip+' · '+Math.round(spec().speed*3.6)+' km/u';el.appendChild(help);
   row('Vorm', OPTIONS.shape, (b, o) => { b.textContent = o.label; }, o => look.shape === o.id, o => { look.shape = o.id; });
   row('Kleur', COLORS, sw, c => look.color === c, c => { look.color = c; });
   row('Tweede kleur', ['auto', ...COLORS], (b, c) => {
@@ -854,7 +892,7 @@ $('btnRace').addEventListener('click', () => { initAudio(); showPicker(); });
 $('btnPickBack').addEventListener('click', () => { $('pick').hidden = true; });
 $('btnGarage').addEventListener('click', () => { initAudio(); buildGarageUI(); setMode('garage'); });
 $('btnGarageDone').addEventListener('click', () => setMode('menu'));
-$('btnRandom').addEventListener('click', () => { look = randomLook(); store.set('look', look); buildGarageUI(); refreshGarageCar(); });
+$('btnRandom').addEventListener('click', () => { look = {...randomLook(),kind:look.kind}; store.set('look', look); buildGarageUI(); refreshGarageCar(); });
 $('btnPause').addEventListener('click', togglePause);
 $('btnResume').addEventListener('click', togglePause);
 $('btnQuit').addEventListener('click', () => setMode('menu'));
@@ -913,13 +951,14 @@ function displayJet(ud,on,far=false) {
 }
 
 // ---------- circuit kiezen ----------
+const recordKey=id=>look.kind==='endurance'?id:id+'-'+look.kind;
 function bestOf(id) {
   const all = store.get('bestPerTrack', null) || { tommy: store.get('best', {}) }; // oude records horen bij Circuit Tommy
-  return all[id] || {};
+  return all[recordKey(id)] || {};
 }
 function saveBest(id, b) {
   const all = store.get('bestPerTrack', null) || { tommy: store.get('best', {}) };
-  all[id] = b; store.set('bestPerTrack', all);
+  all[recordKey(id)] = b; store.set('bestPerTrack', all);
 }
 function showPicker() {
   const el = $('cards');
@@ -936,7 +975,7 @@ function showPicker() {
     b.addEventListener('click', () => { $('pick').hidden = true; goFullscreen(); startRace(def.id); });
     el.appendChild(b);
   });
-  $('pickLevel').textContent = `Niveau ${level} van ${MAX_LEVEL} · de tegenstanders rijden even snel als jouw snelste ronde`;
+  $('pickLevel').textContent = `${spec().name} · Niveau ${level}/${MAX_LEVEL} · 11 tegenstanders`;
   $('pick').hidden = false;
 }
 
@@ -983,4 +1022,4 @@ setMode('menu');
 requestAnimationFrame(frame);
 
 // voor tests en screenshots
-window.TT = { giveJet: c => giveJet(c || race.player), setLevel: l => { level = l; }, clearRecords: () => { store.set('bestPerTrack', {}); store.set('best', {}); }, get level() { return level; }, autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };
+window.TT = { chooseClass, giveJet: c => giveJet(c || race.player), setLevel: l => { level = l; }, clearRecords: () => { store.set('bestPerTrack', {}); store.set('best', {}); }, get level() { return level; }, autopilot: false, step(dt, n) { for (let i = 0; i < n; i++) updateRace(dt); }, startRace, setMode, showPicker, get race() { return race; }, get track() { return track; }, camera, input, gfx, togglePause };

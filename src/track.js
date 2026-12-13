@@ -1,3 +1,4 @@
+import { prize } from './prizes.js';
 import { forest } from './forest.js';
 // Circuits: een gesloten lijn door controlepunten [x, z] of [x, z, hoogte] in meters,
 // plus de hele 3D-wereld eromheen.
@@ -288,7 +289,7 @@ export function buildTrackMesh(tr) {
       return ramp * (25 + 110 * fbm(x * 0.004, z * 0.004)) + THREE.MathUtils.smoothstep(d, halfW + 30, 200) * 3 * fbm(x * 0.03, z * 0.03);
     };
   const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 1700;
-  const segs = hi ? 180 : 90;
+  const segs = island ? (hi ? 296 : 182) : (hi ? 180 : 90);
   const tg = new THREE.PlaneGeometry(size, size, segs, segs);
   tg.rotateX(-Math.PI / 2);
   const tp = tg.attributes.position, tcol = [];
@@ -307,6 +308,24 @@ export function buildTrackMesh(tr) {
       c.lerp(cSand, THREE.MathUtils.smoothstep(r, 455, 485)).lerp(cWet, THREE.MathUtils.smoothstep(r, 505, 530));
     } else c = cLow.clone().lerp(cMid, fbm(x * 0.02, z * 0.02)).lerp(cHigh, Math.min(1, h / 120));
     tcol.push(c.r, c.g, c.b);
+  }
+  // Houd elk terreinvlak dat onder een stuk asfalt of kerb valt volledig
+  // onder het laagste uiteinde. Dit geldt ook tussen twee roosterpunten.
+  if(island){
+    const grid=(v,c)=>Math.floor(((v-c)/size+.5)*segs);
+    const edge=halfW+2.7;
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n;
+      const xs=[px[i]-nx(i)*edge,px[i]+nx(i)*edge,px[j]-nx(j)*edge,px[j]+nx(j)*edge];
+      const zs=[pz[i]-nz(i)*edge,pz[i]+nz(i)*edge,pz[j]-nz(j)*edge,pz[j]+nz(j)*edge];
+      const x0=grid(Math.min(...xs),b.cx),x1=grid(Math.max(...xs),b.cx)+1;
+      const z0=grid(Math.min(...zs),b.cz),z1=grid(Math.max(...zs),b.cz)+1;
+      const ceiling=Math.min(py[i],py[j])-.36;
+      for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
+        const k=z*(segs+1)+x;
+        if(tp.getY(k)>ceiling)tp.setY(k,ceiling);
+      }
+    }
   }
   tg.setAttribute('color', new THREE.Float32BufferAttribute(tcol, 3));
   tg.computeVertexNormals();
@@ -356,6 +375,7 @@ export function buildTrackMesh(tr) {
   const W2 = halfW + 2.6;
   g.add(shadows(new THREE.Mesh(strip(W2, -W2, -1.2, null, 0, high, true), concrete))); // onderkant brugdek
   for (const s of [1, -1]) {
+    if(island)g.add(new THREE.Mesh(wallGeo(s*W2,i=>py[i]-38,i=>py[i],0),concrete));
     // talud (dicht) waar de weg laag verhoogd is, brugrand waar hij hoog is
     g.add(shadows(new THREE.Mesh(wallGeo(s * W2, () => -0.5, i => py[i], 0, i => elevated(i) && !high(i)), concrete)));
     g.add(shadows(new THREE.Mesh(wallGeo(s * W2, i => py[i] - 1.2, i => py[i], 0, high), concrete)));
@@ -516,6 +536,18 @@ export function buildTrackMesh(tr) {
     g.add(tyres);
   }
 
+  // Startvakken volgen de helling van hun eigen rij.
+  const gridLines=[];
+  for(let i=0;i<12;i++){
+    const p=tr.at(-8-Math.floor(i/2)*11-i%2*4,i%2?5:-5);
+    for(const k of [-1,0,1]){
+      const line=new THREE.BoxGeometry(k ? .12:4,.03,k?1.45:.12);
+      line.translate(k*1.94,.075,k?2.36:3.03);
+      line.rotateX(-Math.atan(p.slope));line.rotateY(Math.atan2(p.tx,p.tz));line.translate(p.x,p.y,p.z);
+      gridLines.push(line);
+    }
+  }
+  g.add(new THREE.Mesh(mergeGeos(gridLines),mat('std',{color:0xf8f8ec})));
   // ---- start/finish ----
   const chk = canvasTex(256, 32, (c, w, h) => {
     const s = 16;
@@ -554,44 +586,17 @@ export function buildTrackMesh(tr) {
   arch.rotation.y = Math.atan2(tr.tx[0], tr.tz[0]);
   g.add(arch);
 
-  // ---- boostvakken (gloeien op 'super' dankzij de bloom) ----
-  const boostTex = canvasTex(64, 128, (c, w, h) => {
-    c.fillStyle = '#00b8e6'; c.fillRect(0, 0, w, h);
-    c.strokeStyle = '#ffffff'; c.lineWidth = 10; c.lineJoin = 'round';
-    for (let y = -20; y < h; y += 42) { c.beginPath(); c.moveTo(6, y + 30); c.lineTo(w / 2, y); c.lineTo(w - 6, y + 30); c.stroke(); }
+  // Vaste pickups blijven voor iedere rijder afzonderlijk beschikbaar.
+  const markers=(fractions,type)=>fractions.map((f,k)=>{
+    const s=f*tr.length,lat=type==='turbo'?0:[0,-5,5][k%3];
+    const p=tr.at(s,lat),mesh=prize(type);
+    mesh.position.set(p.x,p.y+2.32,p.z);g.add(mesh);
+    return {s,lat,mesh,y:p.y,flashT:0};
   });
-  const boostMat = new THREE.MeshBasicMaterial({ map: boostTex, color: new THREE.Color(1.5, 1.5, 1.5) });
-  const boosts = [];
-  tr.def.boosts.forEach((f, k) => {
-    const s = f * tr.length, lat = [0, -5, 5][k % 3];
-    const p = tr.at(s, lat);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 12), boostMat);
-    m.rotation.order = 'YXZ';
-    m.rotation.y = Math.atan2(p.tx, p.tz) + Math.PI; m.rotation.x = -Math.PI / 2 + Math.atan(p.slope);
-    m.position.set(p.x, p.y + 0.09, p.z);
-    g.add(m);
-    boosts.push({ s, lat, mesh: m });
-  });
-
-  // ---- turbo-ringen ----
-  const rings = [];
-  const ringMat = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0xffa000, emissiveIntensity: 1.4, roughness: 0.3, metalness: 0.6 });
-  const ringInner = new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-  for (const f of tr.def.rings) {
-    const s = f * tr.length;
-    const p = tr.at(s, 0);
-    const grp = new THREE.Group();
-    const torus = new THREE.Mesh(new THREE.TorusGeometry(6, 0.55, 16, 64), ringMat);
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(6, 48), ringInner);
-    grp.add(torus, disc);
-    grp.position.set(p.x, p.y + 6.5, p.z);
-    grp.rotation.y = Math.atan2(p.tx, p.tz);
-    g.add(grp);
-    rings.push({ s, lat: 0, mesh: grp, torus });
-  }
+  const boosts=markers(tr.def.boosts,'boost'), rings=markers(tr.def.rings,'turbo');
 
   // ---- tribunes met publiek ----
-  const crowd = [];
+  const crowd = [], rows=[];
   const standMat = mat('std', { color: 0xa7aebb, roughness: 0.9 });
   const seatMat = mat('std', { color: 0x2f6fd6, roughness: 0.7 });
   const roofMat = mat('std', { color: 0xe5262f, roughness: 0.6 });
@@ -617,6 +622,7 @@ export function buildTrackMesh(tr) {
       const seat = new THREE.Mesh(new THREE.BoxGeometry(len, 0.12, 0.45), seatMat);
       seat.position.set(0, rowH * (r + 1) + 0.06, base + r * rowD + rowD * 0.8);
       grp.add(seat);
+      rows.push({grp,len,y:rowH*(r+1),z:base+r*rowD+.29});
       for (let k = 0; k < len / 0.95 - 1; k++) {
         if (Math.random() < 0.15) continue;
         crowd.push({ grp, x: -len / 2 + 0.6 + k * 0.95 + (Math.random() - 0.5) * 0.2, y: rowH * (r + 1), z: base + r * rowD + rowD * 0.4 });
@@ -641,69 +647,66 @@ export function buildTrackMesh(tr) {
     standParts.push(grp);
   }
 
-  // publiek: poppetjes met benen, romp, hoofd, haar of pet en zwaaiende armen; springen via de shader
-  const crowdTime = { value: 0 }, crowdExcite = { value: 0.3 };
-  const SH_Y = 1.08; // schouderhoogte
-  function animate(m, arms = false) {
-    m.onBeforeCompile = sh => {
-      sh.uniforms.uTime = crowdTime; sh.uniforms.uEx = crowdExcite;
-      let code = '#include <begin_vertex>\n float ph = float(gl_InstanceID) * 1.731;\n float jump = abs(sin(uTime * (5.0 + mod(ph, 3.0)) + ph)) * (0.05 + uEx * 0.4);\n';
-      if (arms) {
-        code += ` float side = sign(transformed.x);
- float a = side * (0.4 + 0.5 * uEx + sin(uTime * (7.0 + mod(ph, 2.0)) + ph) * (0.2 + uEx * 0.5));
- vec3 sh0 = vec3(0.21 * side, ${SH_Y.toFixed(2)}, 0.0); vec3 rel = transformed - sh0;
- transformed = sh0 + vec3(rel.x * cos(a) - rel.y * sin(a), rel.x * sin(a) + rel.y * cos(a), rel.z);\n`;
+  // Circuitverlichting en schuine geleidepanelen geven snelheid en diepte.
+  const posts=[],lamps=[], signs=[];
+  for(let i=0;i<n;i+=Math.max(1,Math.round(58/tr.step))){
+    const j=(i+Math.round(24/tr.step))%n, bend=tr.tx[i]*tr.tz[j]-tr.tz[i]*tr.tx[j];
+    const side=bend>0?1:-1;
+    const p=tr.at(i*tr.step,side*(halfW+4.4));
+    const yaw=Math.atan2(p.tx,p.tz);
+    const part=(geo,h)=>geo.rotateY(yaw).translate(p.x,p.y+h,p.z);
+    posts.push(part(new THREE.CylinderGeometry(.098,.187,11.8,8),5.86),
+      part(new THREE.BoxGeometry(3.35,1.08,.29),11.53));
+    for(let x=-2;x<=2;x++)lamps.push(part(new THREE.BoxGeometry(.535,.72,.36).translate(x*.631,0,0),11.53));
+    if(Math.abs(bend)>.165){
+      for(const d of [0,6,12]){
+        const q=tr.at(i*tr.step+d,side*(halfW+3.1));
+        signs.push([q,side]);
       }
-      code += ' transformed.y += jump;';
-      sh.vertexShader = 'uniform float uTime; uniform float uEx;\n' + sh.vertexShader.replace('#include <begin_vertex>', code);
-    };
-    return m;
-  }
-  if (crowd.length) {
-    const seg = hi ? 7 : 5; // laag gehouden: er zitten duizenden mensjes op de tribunes
-    const torso = new THREE.CapsuleGeometry(0.19, 0.34, 2, seg - 1); torso.scale(1, 1, 0.7); torso.translate(0, 0.83, 0);
-    const legs = [-0.09, 0.09].map(x => { const l = new THREE.CylinderGeometry(0.075, 0.07, 0.52, 5, 1, true); l.translate(x, 0.32, 0.06); return l; });
-    const bodyGeo = mergeGeos([torso]);
-    const legGeo = mergeGeos(legs);
-    const headGeo = new THREE.SphereGeometry(0.15, seg, seg - 2); headGeo.translate(0, 1.3, 0);
-    // armen hangen naar beneden vanaf de schouder; de shader draait ze omhoog (juichen)
-    const armParts = [], handParts = [];
-    for (const s of [-1, 1]) {
-      const a = new THREE.CylinderGeometry(0.05, 0.045, 0.46, 5, 1, true); a.translate(0.21 * s, SH_Y - 0.23, 0); armParts.push(a);
-      const h = new THREE.SphereGeometry(0.06, 4, 2); h.translate(0.21 * s, SH_Y - 0.48, 0); handParts.push(h);
     }
-    const armGeo = mergeGeos(armParts), handGeo = mergeGeos(handParts);
-    const hairGeo = new THREE.SphereGeometry(0.158, seg + 1, 3, 0, Math.PI * 2, 0, Math.PI / 2.1); hairGeo.translate(0, 1.32, -0.012);
-    const capGeo = mergeGeos([
-      (() => { const c = new THREE.SphereGeometry(0.165, seg + 1, 3, 0, Math.PI * 2, 0, Math.PI / 2.4); c.translate(0, 1.33, 0); return c; })(),
-      (() => { const v = new THREE.CylinderGeometry(0.14, 0.14, 0.025, 7, 1, false, -Math.PI / 2, Math.PI); v.translate(0, 1.36, 0.07); return v; })(),
-    ]);
-    const N = crowd.length;
-    const mk = (geo, arms) => new THREE.InstancedMesh(geo, animate(mat('std', { roughness: 0.8 }), arms), N);
-    const bodies = mk(bodyGeo), legsM = mk(legGeo), heads = mk(headGeo), arms = mk(armGeo, true), hands = mk(handGeo, true), hair = mk(hairGeo), caps = mk(capGeo);
-    const all = [bodies, legsM, heads, arms, hands, hair, caps];
-    const shirt = [0xe5262f, 0x1e6fff, 0xffd400, 0x00b35c, 0xff7a00, 0xffffff, 0x9b30ff, 0xff2bd6, 0x00c2d1, 0x222631];
-    const pants = [0x2b3a55, 0x3b3b3b, 0x1f2a44, 0x6b5a45, 0x111111];
-    const skin = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0x5c3a21];
-    const hairC = [0x2b1b0e, 0x5a3a1a, 0xd9b26a, 0x111111, 0x8a3b12];
-    const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
-    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-    const pick = a => a[Math.floor(Math.random() * a.length)];
-    crowd.forEach((c, i) => {
-      v.set(c.x, c.y, c.z).applyMatrix4(c.grp.matrixWorld);
-      c.grp.getWorldQuaternion(q); q.multiply(turn); // gezicht naar de weg
-      sc.setScalar(0.9 + Math.random() * 0.2);
-      m4.compose(v, q, sc);
-      for (const m of all) m.setMatrixAt(i, m4);
-      const sh = pick(shirt), sk = pick(skin);
-      bodies.setColorAt(i, col.setHex(sh)); arms.setColorAt(i, col.setHex(sh));
-      legsM.setColorAt(i, col.setHex(pick(pants)));
-      heads.setColorAt(i, col.setHex(sk)); hands.setColorAt(i, col.setHex(sk));
-      if (Math.random() < 0.35) { caps.setColorAt(i, col.setHex(pick(shirt))); hair.setMatrixAt(i, zero); hair.setColorAt(i, col.setHex(0)); }
-      else { hair.setColorAt(i, col.setHex(pick(hairC))); caps.setMatrixAt(i, zero); caps.setColorAt(i, col.setHex(0)); }
+  }
+  if(posts.length){
+    g.add(new THREE.Mesh(mergeGeos(posts),railMat),
+      new THREE.Mesh(mergeGeos(lamps),new THREE.MeshBasicMaterial({color:new THREE.Color(2.4,2.25,1.7)})));
+  }
+  if(signs.length){
+    const arrow=canvasTex(128,128,c=>{
+      c.fillStyle='#061121';c.fillRect(0,0,128,128);
+      c.fillStyle='#ffdf19';c.fillRect(0,0,128,6);c.fillRect(0,122,128,6);
+      c.beginPath();c.moveTo(20,14);c.lineTo(66,14);c.lineTo(110,64);c.lineTo(66,114);c.lineTo(20,114);c.lineTo(64,64);c.fill();
     });
-    for (const m of all) { m.frustumCulled = false; m.castShadow = false; g.add(m); }
+    const chevrons=new THREE.InstancedMesh(new THREE.PlaneGeometry(2.85,2.85),new THREE.MeshBasicMaterial({map:arrow,side:THREE.DoubleSide,toneMapped:false}),signs.length);
+    const obj=new THREE.Object3D();
+    signs.forEach(([q,side],i)=>{
+      obj.position.set(q.x,q.y+4.48,q.z);obj.rotation.y=Math.atan2(q.tx,q.tz)+Math.PI-side*.47;
+      obj.rotation.y+=side>0?Math.PI:0;obj.updateMatrix();chevrons.setMatrixAt(i,obj.matrix);
+    });g.add(chevrons);
+  }
+  const crowdTime={value:0},crowdExcite={value:.3};
+  if(crowd.length){
+    const map=new THREE.TextureLoader().load(new URL('../assets/fans.png',import.meta.url).href);
+    map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;map.wrapS=THREE.RepeatWrapping;
+    const fans=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.47,toneMapped:false});
+    fans.onBeforeCompile=sh=>{
+      sh.uniforms.uTime=crowdTime;sh.uniforms.uEx=crowdExcite;
+      sh.vertexShader='uniform float uTime,uEx;\n'+sh.vertexShader
+        .replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv.x+=fract(float(gl_InstanceID)*.617);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n float wave=sin(uTime*6.+position.x*11.+float(gl_InstanceID)*2.1); transformed.y+=uv.y*(.018+uEx*.068)*wave;');
+    };
+    const pieces=[];
+    for(const row of rows){
+      const count=Math.ceil(row.len/7.8);
+      for(let j=0;j<count;j++)pieces.push({...row,w:row.len/count,x:row.len*((j+.5)/count-.5)});
+    }
+    const geo=new THREE.PlaneGeometry(1,1,25,1);geo.translate(0,.5,0);
+    const audience=new THREE.InstancedMesh(geo,fans,pieces.length);
+    const obj=new THREE.Object3D(),col=new THREE.Color();
+    pieces.forEach(({grp,x,y,z,w},i)=>{
+      obj.position.set(x,y-.025,z);obj.scale.set(w+.018,2.24+.19*Math.sin(i*12),1);
+      obj.updateMatrix();audience.setMatrixAt(i,obj.matrix.premultiply(grp.matrixWorld));
+      audience.setColorAt(i,col.setScalar(.68+.28*Math.abs(Math.sin(i*31))));
+    });
+    g.add(audience);
     // vlaggen die wapperen boven het publiek
     const flagGeo = new THREE.PlaneGeometry(1.1, 0.7, 8, 1); flagGeo.translate(0.55, 2.15, 0);
     const poleGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.4, 5); poleGeo.translate(0, 1.8, 0);
@@ -717,7 +720,7 @@ export function buildTrackMesh(tr) {
       const flags = new THREE.InstancedMesh(flagGeo, fm, flagIdx.length);
       const poles = new THREE.InstancedMesh(poleGeo, mat('std', { color: 0xdddddd }), flagIdx.length);
       const fc = [0xe5262f, 0x1e6fff, 0xffd400, 0x00b35c, 0xff7a00, 0xffffff];
-      flagIdx.forEach((ci, k) => { const mm = new THREE.Matrix4(); bodies.getMatrixAt(ci, mm); flags.setMatrixAt(k, mm); poles.setMatrixAt(k, mm); flags.setColorAt(k, col.setHex(fc[k % fc.length])); });
+      flagIdx.forEach((ci, k) => { const mm = new THREE.Matrix4(); const c=crowd[ci]; mm.makeTranslation(c.x,c.y,c.z).premultiply(c.grp.matrixWorld); flags.setMatrixAt(k, mm); poles.setMatrixAt(k, mm); flags.setColorAt(k, col.setHex(fc[k % fc.length])); });
       flags.frustumCulled = poles.frustumCulled = false;
       g.add(flags, poles);
     }
@@ -869,6 +872,30 @@ export function buildTrackMesh(tr) {
     };
   }
 
+  // Luchtschip in de verte, met een eigen baan boven het middenterrein.
+  const blimp=new THREE.Group();
+  const skin=canvasTex(768,256,(c,w,h)=>{
+    c.fillStyle='#ffbe0b';c.fillRect(0,0,w,h);
+    c.fillStyle='#102039';c.fillRect(0,77,w,102);
+    c.fillStyle='#fff';c.font='italic 900 46px sans-serif';c.textAlign='center';
+    for(const x of [192,576])c.fillText('TURBO TOMMY',x,144,302);
+  });
+  const shell=new THREE.SphereGeometry(1,36,20);shell.scale(11,10,31);
+  const gondola=new THREE.Mesh(new THREE.BoxGeometry(6,4,12),archMat);gondola.position.y=-10;
+  blimp.add(new THREE.Mesh(shell,mat('std',{map:skin})),gondola);
+  for(const a of [0,Math.PI/2]){
+    const fin=new THREE.BoxGeometry(1.3,25,9);fin.rotateZ(a);fin.translate(0,0,-24);
+    blimp.add(new THREE.Mesh(fin,roofMat));
+  }
+  const animateIsland=extra.update;
+  let orbit=.4;
+  extra.update=dt=>{
+    animateIsland?.(dt);
+    orbit+=dt*.046;
+    blimp.position.set(b.cx+Math.cos(orbit)*195,island?242:76,b.cz+Math.sin(orbit)*195);
+    blimp.rotation.y=-orbit;
+  };
+  extra.update(0);g.add(blimp);
   return { group: g, boosts, rings, crowdTime, crowdExcite, startLights, stands: standParts.length, people: crowd.length, update: extra.update };
 }
 
