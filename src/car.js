@@ -172,7 +172,7 @@ function carGeometry(shapeId) {
     for(let i=0;i<6;i++) vents.push(at(new THREE.BoxGeometry(d.pod*.71,.035,.063),x,.716-i*.012,-.12-i*.105,.14));
     vents.push(at(new THREE.BoxGeometry(d.pod*.79,.19,.09),x,.446,.238,.14));
     for(let i=1;i<=4;i++) vents.push(at(new THREE.BoxGeometry(.035,.18,.65),s*i*.17,.227,rz+.07,.11));
-    steel.push(at(new THREE.CylinderGeometry(.026,.026,.4,8),s*.51,.75,.49,0,0,s*1.04));
+    steel.push(at(new THREE.CylinderGeometry(.026,.026,.4,8),s*.51,.75,.49,0,0,-s*1.04));
     lamps.push(at(new THREE.BoxGeometry(.055,.41,.035),s*.875*d.wing,1.35,rz-.54),
       at(new THREE.BoxGeometry(.48,.04,.04),s*.59,1.53,rz-.46));
     for(let i=0;i<2;i++) steel.push(at(new THREE.CylinderGeometry(.029,.029,1.01,8),s*.59,.35+i*.19,tipZ-1.49+i*.39,0,s*(i?-.37:.37),Math.PI/2));
@@ -209,7 +209,7 @@ function carGeometry(shapeId) {
   const exhaustGeo = at(new THREE.CylinderGeometry(0.08, 0.1, 0.35, 16, 1, true), 0, 0.55, -1.9 * L - 0.1, Math.PI / 2);
   // velgspaken
   const spokes = [];
-  for (let k = 0; k < 5; k++) spokes.push(at(new THREE.BoxGeometry(0.06, d.wheel * 1.1, 0.07), 0, 0, 0, k * Math.PI * 2 / 5, 0, 0));
+  for (let k = 0; k < 5; k++) spokes.push(at(new THREE.BoxGeometry(0.06, d.wheel * 1.19, 0.043), 0, 0, 0, k * Math.PI * 2 / 5, 0, 0));
 
   // band: gedraaid profiel met ronde zijkanten
   const r = d.wheel, tw = 0.24 + r * 0.25;
@@ -218,6 +218,8 @@ function carGeometry(shapeId) {
   tp.unshift(new THREE.Vector2(r * 0.62, -tw)); tp.push(new THREE.Vector2(r * 0.62, tw));
   const tyre = new THREE.LatheGeometry(tp, 32); tyre.rotateZ(Math.PI / 2);
   const rim = new THREE.CylinderGeometry(r * 0.64, r * 0.64, tw * 1.7, 28, 1, true); rim.rotateZ(Math.PI / 2);
+  spokes.push(at(new THREE.CylinderGeometry(.09,.09,.13,12),0,0,0,0,0,Math.PI/2),
+    at(new THREE.TorusGeometry(r*.60,.019,6,24),0,0,0,0,Math.PI/2));
   const spokeGeo = merge(spokes);
   const axles = merge([-1,1].flatMap(s=>[tipZ-1.3,-1.5*L].map(z=>at(new THREE.CylinderGeometry(r,r,tw*2,12),s*(d.w/2-.1),r,z,0,0,Math.PI/2))));
   const res = { axles, lampGeo, steelGeo:merge([steelGeo,exhaustGeo]), paintGeo, secondGeo, carbonGeo, intakeGeo, exhaustGeo, spokeGeo, tyre, rim, d, tipZ, rz, tw };
@@ -238,7 +240,7 @@ function aircraft() {
     const outline = new THREE.Shape(points.map(([x,z])=>new THREE.Vector2(side*x,z)));
     return at(new THREE.ExtrudeGeometry(outline,{depth,bevelEnabled:false}),0,y,0,Math.PI/2);
   }
-  hull.push(axis(.34,.64,-2.62,-.65),axis(.64,.42,-.65,1.88),axis(.42,.015,1.88,4.35));
+  hull.push(axis(.13,.64,-2.62,-.65),axis(.64,.42,-.65,1.88),axis(.42,.015,1.88,4.35));
   black.push(axis(.18,.015,3.35,4.38));
   const dome = at(new THREE.SphereGeometry(1,28,16),0,1.17,.97,-.12,0,0,new THREE.Vector3(.39,.46,1.18));
   for (const s of [-1,1]) {
@@ -247,8 +249,13 @@ function aircraft() {
       axis(.45,.54,-2.17,.88,x),panel(s,[[.5,-1.3],[2.12,-2.72],[2,-3.04],[.52,-2.67]],.79));
     trim.push(panel(s,[[2.45,-.03],[2.83,-.4],[2.52,-1.61],[2.1,-1.56]],.913),
       panel(s,[[3.36,-.97],[3.74,-1.33],[3.74,-1.77],[3.28,-1.71]],.92,.13));
-    const fin = panel(1,[[0,-.8],[1.43,-2.29],[1.43,-2.82],[0,-2.41]],0);
+    const fin = panel(s,[[0,-.8],[1.43,-2.29],[1.43,-2.82],[0,-2.41]],0);
     fin.rotateZ(s*1.22); fin.translate(x,1.1,0); trim.push(fin);
+    const cap=panel(s,[[1.21,-2.07],[1.44,-2.29],[1.44,-2.84],[1.21,-2.77]],.008,.092);
+    cap.rotateZ(s*1.22); cap.translate(x,1.1,0); black.push(cap);
+    // Scharnierlijn, voorrand en een smalle lichtstrook langs de vleugeltip.
+    black.push(panel(s,[[1.13,-1.12],[3.65,-1.44],[3.65,-1.47],[1.13,-1.15]],.904,.012));
+    alloy.push(panel(s,[[1.12,1.15],[3.31,-.92],[3.28,-.99],[1.12,1.04]],.908,.045));
     black.push(axis(.52,.46,.88,.99,x),axis(.39,.41,-2.67,-2.1,x));
     alloy.push(axis(.43,.48,-2.38,-2.09,x));
     for(let i=0;i<3;i++) alloy.push(at(new THREE.TorusGeometry(.396,.022,6,24),x,.86,-2.64+i*.11));
@@ -305,7 +312,7 @@ export function buildCar(look) {
     const w = new THREE.Group();
     const spin = new THREE.Group();
     const ty = new THREE.Mesh(G.tyre, tyreMat); ty.castShadow = quality !== 'snel';
-    const sp = new THREE.Mesh(G.spokeGeo, hubMat); sp.position.x = x > 0 ? G.tw * 0.5 : -G.tw * 0.5;
+    const sp = new THREE.Mesh(G.spokeGeo, hubMat); sp.position.x = x > 0 ? G.tw * 0.85 : -G.tw * 0.85;
     spin.add(ty, new THREE.Mesh(G.rim, rimMat), sp);
     w.add(spin);
     w.position.set(x, d.wheel, z);

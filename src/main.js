@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=07';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=071';
 import * as gfx from './gfx.js';
-import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=07';
-import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=07';
+import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=071';
+import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=071';
 
-export const VERSION = '0.7';
+export const VERSION = '0.7.1';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -891,14 +891,14 @@ $('preview').onclick=()=>{
 };
 function showcase(dt) {
   menuT+=dt;
-  gCar.rotation.y=(previewJet ? 2.45 : -.92)+.24*Math.sin(menuT*.65);
+  gCar.rotation.y=(previewJet ? 2.38 : -.83)+.24*Math.sin(menuT*.65);
   displayJet(gCar.userData,previewJet);
   gCar.position.y=previewJet ? .46+.09*Math.sin(menuT*2) : 0;
   const w=innerWidth,h=innerHeight, wide=w/h>1.18;
-  const dist=(previewJet?10.3:6.8)*Math.max(1,(wide?1.52:1.04)*h/w);
+  const dist=(previewJet?11.6:7.85)*Math.max(1,(wide?1.52:1.04)*h/w);
   camera.position.set(0,1+dist*.30,dist); camera.lookAt(0,.82,0);
   camera.fov=43;
-  camera.setViewOffset(w,h,wide?-.195*w:0,wide?-.03*h:-.068*h,w,h);
+  camera.setViewOffset(w,h,wide?-.204*w:0,wide?-.03*h:-.068*h,w,h);
   gfx.render(gScene,camera);
   camera.clearViewOffset();
 }
