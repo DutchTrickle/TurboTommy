@@ -2,6 +2,10 @@
 
 Hoe Turbo Tommy groeit, versie voor versie. Nieuwste bovenaan.
 
+## v0.8.1 — Controle vanuit de rijcamera (13 december 2026)
+
+In de gepubliceerde v0.8 zijn de auto, vliegtuigpreview, start en een turbobocht op Circuit Tommy bekeken. Na die controle hebben de heuvels meer reliëf, volgen de boomvoeten de echte terreindriehoeken en komen de boostpluimen uit beide uitlaten. Bij hoge snelheid blijft de camera iets dichter achter de auto. De screenshotrunner neemt nu ook de vliegtuigpreview mee. Beeld en geluid op Tommy's eigen apparaat zijn nog niet beoordeeld.
+
 ## v0.8 — Endurance (13 december 2026)
 
 De TT–08 is nu een gesloten endurance-prototype. De drie garagekeuzes bepalen de spoorbreedte, neus en daklijn. Het vliegtuig draagt ook je patroon. Langs de baan staan eiken, berken, sparren en op het eiland palmen. Luister bij het wegrijden naar de schakelmomenten en naar de auto naast je.

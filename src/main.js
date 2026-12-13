@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three.module.js';
-import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=08';
+import { TRACKS, buildTrack, buildTrackMesh, drawMiniMap } from './track.js?v=081';
 import * as gfx from './gfx.js?v=08';
-import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=08';
+import { buildCar, COLORS, OPTIONS, DEFAULT_LOOK, randomLook, autoColor2 } from './car.js?v=081';
 import { initAudio, updateEngine, sfx, setMuted, isMuted } from './audio.js?v=08';
 
-export const VERSION = '0.8';
+export const VERSION = '0.8.1';
 const $ = id => document.getElementById(id);
 
 // ---------- opslag ----------
@@ -694,7 +694,7 @@ function updateRace(dt) {
       if (w.userData.front) w.rotation.y = c.steer * 0.35;
     }
     ud.flame.visible = c.boostT > 0;
-    if (c.boostT > 0) ud.flame.scale.set(1, 0.7 + Math.random() * 0.6 * c.boostMul, 1);
+    if (c.boostT > 0) ud.flame.scale.z=.7 + Math.random()*.6*c.boostMul;
   }
   for (const ring of trackMesh.rings) {
     ring.torus.rotation.z += dt * 2;
@@ -708,7 +708,7 @@ function updateRace(dt) {
   // camera achter de auto: volgt de rijrichting (zo zie je de drift), afstand blijft gelijk
   camH = camSnap ? p.vh : camH + wrapAng(p.vh - camH) * Math.min(1, dt * 5);
   const dir = new THREE.Vector3(Math.sin(camH), 0, Math.cos(camH));
-  const back = 8.5 + p.v * 0.02 + 2.3*Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
+  const back = 8.5 + p.v * 0.011 + 2.3*Math.min(1,p.jetT*2,Math.max(0,JET_TIME-p.jetT)*3);
   camY = camSnap ? p.y : camY + (p.y - camY) * Math.min(1, dt * 6);
   camPos.set(p.x, camY + 3.03, p.z).addScaledVector(dir, -back);
   camLook.set(p.x, camY + 1.16, p.z).addScaledVector(dir, 7);

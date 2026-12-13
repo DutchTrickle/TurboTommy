@@ -747,27 +747,40 @@ export function buildTrackMesh(tr) {
     }
     g.add(blocks);
   } else {
-    const peaks=new THREE.PlaneGeometry(1,1,192,10);
+    const slices=hi?512:256, bands=hi?20:12;
+    const peaks=new THREE.PlaneGeometry(1,1,slices,bands);
     const pos=peaks.attributes.position, colors=[];
     for(let i=0;i<pos.count;i++){
-      const a=(i%193)*Math.PI/96, row=Math.floor(i/193)/10;
+      const a=(i%(slices+1))*2*Math.PI/slices,row=Math.floor(i/(slices+1))/bands;
       const x=Math.cos(a), z=Math.sin(a);
-      const ridge=fbm(8*x,8*z), r=size*.52+(1-row)*340+ridge*85;
-      const h=(1-row)*(310+ridge*350+75*Math.cos(23*a))-65;
+      const ridge=fbm(8*x,8*z), scree=fbm(x*47+row*4,z*47+row*4);
+      const r=size*.486+(1-row)*396+ridge*135+scree*46;
+      const h=(1-row)*(184+ridge*452+105*scree+46*Math.cos(23*a))-65;
       pos.setXYZ(i,cx+x*r,h,cz+z*r);
       const color=new THREE.Color(island?0x65536a:0x516581);
-      color.lerp(new THREE.Color(0xe4f6ff),THREE.MathUtils.smoothstep(h,235,340)*(island ? .15 : 1));
+      color.lerp(new THREE.Color(0xe4f6ff),THREE.MathUtils.smoothstep(h+128*(scree-.5),274,362)*(island ? .15 : 1));
       colors.push(color.r,color.g,color.b);
     }
     peaks.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     peaks.computeVertexNormals();
-    g.add(new THREE.Mesh(peaks,mat('std',{vertexColors:true,flatShading:true,side:THREE.DoubleSide})));
+    g.add(new THREE.Mesh(peaks,mat('std',{vertexColors:true,flatShading:false,side:THREE.DoubleSide})));
   }
   const extra = { update: null };
+  // Interpoleer langs dezelfde diagonaal als PlaneGeometry. De continue
+  // hoogtefunctie kan op steile hellingen meters afwijken van de driehoek.
+  function groundY(x,z){
+    const u=THREE.MathUtils.clamp(((x-b.cx)/size+.5)*segs,0,segs-.0001);
+    const v=THREE.MathUtils.clamp(((z-b.cz)/size+.5)*segs,0,segs-.0001);
+    const col=Math.floor(u),row=Math.floor(v),fx=u-col,fz=v-row;
+    const k=col+row*(segs+1),a=tp.getY(k),d=tp.getY(k+segs+2);
+    const east=tp.getY(k+1),south=tp.getY(k+segs+1);
+    return fx+fz<=1 ? a+(east-a)*fx+(south-a)*fz
+      : d+(south-d)*(1-fx)+(east-d)*(1-fz);
+  }
   const roadside=[];
   for(const side of [-1,1]) for(let s=0;s<tr.length;s+=7+rand()*7){
     const p=tr.at(s,side*(halfW+9+rand()*13));
-    const h=terrainH(p.x,p.z);
+    const h=groundY(p.x,p.z);
     if(tr.dist(p.x,p.z)<halfW+7 || (island && (h<1 || h>42))) continue;
     if(standParts.some(sp=>(sp.position.x-p.x)**2+(sp.position.z-p.z)**2<45**2)) continue;
     roadside.push([p.x,h,p.z,.8+rand()*.8]);
@@ -781,7 +794,7 @@ export function buildTrackMesh(tr) {
     const d = tr.dist(x, z);
     if (d < halfW + 16 || d > 430) continue;
     if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 65 ** 2)) continue;
-    trees.push([x, terrainH(x, z), z, 0.7 + rand() * 0.9]);
+    trees.push([x, groundY(x, z), z, 0.7 + rand() * 0.9]);
   }
   forest(g,tr,trees.concat(roadside),rand);
 
@@ -806,7 +819,7 @@ export function buildTrackMesh(tr) {
       const ang = rand() * Math.PI * 2, r = 120 + rand() * 400;
       const x = Math.cos(ang) * r, z = Math.sin(ang) * r;
       if (tr.dist(x, z) < halfW + 12) continue;
-      const h = terrainH(x, z);
+      const h = groundY(x,z);
       if (h < 0.8 || h > 34) continue;
       if (standParts.some(sp => (sp.position.x - x) ** 2 + (sp.position.z - z) ** 2 < 55 ** 2)) continue;
       palms.push([x, h, z, 0.8 + rand() * 0.5, rand() * 6.28, 0.15 + rand() * 0.25]);

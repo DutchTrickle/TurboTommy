@@ -133,10 +133,10 @@ function prototype(id) {
     [-.22,.65,.63,roof],[.15,.63,.63,roof-.04],[.58,.637,.60,1.015],[1.17,.69,.58,.68]],.81));
   paint.push(loft([[-.84,.46,1.10,roof-.067],[-.49,.5,roof-.055,roof+.017],[-.14,.49,roof-.023,roof+.025],[.1,.46,roof-.07,roof-.004]],.65));
   carbon.push(loft([[-2.55,1.09,.12,.19],[-2.1,1.17,.1,.18],[.6,1.09,.105,.167],[nose-.19,1.17,.088,.14],[nose+.09,.81,.098,.143]],.36),
-    box(0,.485,-2.445,1.85,.36,.065),box(0,.25,nose-.095,1.71,.19,.12),
+    box(0,.485,-2.445,1.85,.39,.065),box(0,.243,-2.411,1.88,.184,.146),box(0,.25,nose-.095,1.71,.19,.12),
     box(0,1.155,-2.28,2.38*W,.055,.34,-.14));
   trim.push(box(0,1.203,-2.442,2.39*W,.038,.045),box(0,.144,nose+.085,1.61,.027,.038));
-  for(let k=-4;k<=4;k++)carbon.push(box(k*.206,.23,-2.31,.026,.26,.56,.21));
+  for(let k=-4;k<=4;k++)carbon.push(box(k*.206,.218,-2.31,.041,.217,.53,.19));
   for(const s of [-1,1]){
     // Hoge schouders boven de wielen en een diep uitgesneden luchtkanaal.
     const x=s*W*.852;
@@ -250,9 +250,16 @@ export function buildCar(look) {
   }
   // boost-vlam (alleen zichtbaar bij boost)
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 2.2, 3.0), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.6, 16, 1, true), flameMat);
-  flame.rotation.x = -Math.PI / 2;
-  flame.position.set(0,.41,-3.22);
+  const boostGeo=merge([-1,1].map(s=>at(new THREE.ConeGeometry(.115,1.65,14,1,true),s*.325,0,-.825,-Math.PI/2)));
+  const pts=boostGeo.attributes.position, tints=[];
+  for(let i=0;i<pts.count;i++){
+    const v=Math.max(0,1+pts.getZ(i)/1.65);
+    tints.push(.15*v,.58*v,1.2*v);
+  }
+  boostGeo.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+  flameMat.vertexColors=true;
+  const flame=new THREE.Mesh(boostGeo,flameMat);
+  flame.position.set(0,.415,-2.51);
   flame.visible = false;
   body.add(flame);
 
